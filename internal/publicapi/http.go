@@ -35,12 +35,13 @@ type Snapshot struct {
 }
 
 type Component struct {
-	ID     string          `json:"id"`
-	Name   string          `json:"name"`
-	State  string          `json:"state"`
-	Uptime *float64        `json:"uptime"`
-	Daily  json.RawMessage `json:"daily,omitempty"`
-	Source string          `json:"source,omitempty"`
+	ID      string          `json:"id"`
+	Name    string          `json:"name"`
+	State   string          `json:"state"`
+	Uptime  *float64        `json:"uptime"`
+	Windows json.RawMessage `json:"windows,omitempty"`
+	Daily   json.RawMessage `json:"daily,omitempty"`
+	Source  string          `json:"source,omitempty"`
 }
 
 type Incident struct {
@@ -89,7 +90,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if match := statusPath.FindStringSubmatch(path); match != nil {
-			page, err := h.store.PublicStatus(r.Context(), match[1], h.now().UnixMilli(), match[2] != "")
+			page, err := h.store.PublicStatus(r.Context(), match[1], h.now().UnixMilli(), match[2] != "" && r.URL.Query().Get("history") != "1")
 			h.respond(w, page, err, "public status")
 			return
 		}

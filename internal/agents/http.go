@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
 	"github.com/shady-labs/cockblock-api/internal/features"
+	"github.com/shady-labs/cockblock-api/internal/postgres"
 	"github.com/shady-labs/cockblock-api/internal/worker"
 )
 
@@ -87,7 +89,8 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string) error
 			}
 			err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 				var history []object
-				err := tx.QueryRow(ctx, "SELECT history FROM overline.servers WHERE token_hash=$1 FOR UPDATE", hash(key[1])).Scan(&history)
+				var workspace, server string
+				err := tx.QueryRow(ctx, "SELECT workspace,id,history FROM overline.servers WHERE token_hash=$1 FOR UPDATE", hash(key[1])).Scan(&workspace, &server, &history)
 				if errors.Is(err, pgx.ErrNoRows) {
 					return invalidToken
 				}
@@ -106,6 +109,9 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string) error
 					}
 					history = history[max(0, n-59):]
 				}
+				if err := postgres.RecordMetrics(ctx, tx, workspace, server, now, data); err != nil {
+					return err
+				}
 				data["time"] = now
 				raw, err := json.Marshal(append(history, data))
 				if err != nil {
@@ -121,6 +127,21 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string) error
 			return nil
 		}
 		return missing
+	}
+	if r.Method == "GET" && strings.HasSuffix(path, "/history") {
+		match := serverID.FindStringSubmatch(strings.TrimSuffix(path, "/history"))
+		if match == nil {
+			return missing
+		}
+		result, err := postgres.ServerHistory(ctx, s.Pool, slug, match[1], r.URL.Query().Get("range"))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return missing
+		}
+		if err != nil {
+			return err
+		}
+		apihttp.JSON(w, 200, result)
+		return nil
 	}
 	if path == "/v1/servers" && r.Method == "GET" {
 		rows, err := s.Pool.Query(ctx, "SELECT id,name,history FROM overline.servers WHERE workspace=$1 ORDER BY created,id", slug)

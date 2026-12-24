@@ -25,7 +25,7 @@ VERCEL_ENV=preview VERCEL_OUTPUT_FILE=/tmp/cockblock-api-go go run -buildvcs=fal
 
 For integration tests use a disposable loopback TLS PostgreSQL database named cockblock_go_test with migrations 001–008. Create overline_runtime, apply the grants and permissions block from supabase/pilot.sql, then apply supabase/setup-migrator.sql with an empty release ledger. Use temporary local passwords. Omit hosted Vault and Cron. Set OVERLINE_DATABASE_CA to the test CA. Set OVERLINE_GO_TEST_DATABASE_URL to the restricted role URL, TEST_ADMIN_URL to the local fixture administrator and TEST_MIGRATOR_URL to the local overline_migrator login on 127.0.0.1. Use the same disposable database for all three. Never share credentials with previews.
 
-Run the suite above and then run the following command alone on the empty test database. This test schedules work across tenants.
+The build package tests apply and recheck post-baseline migrations on this disposable database before the feature tests. For a focused package run, first run `go test -count=1 ./cmd/build` with the fixture variables. Run the suite above and then run the following command alone on the empty test database. This test schedules work across tenants.
 
     OVERLINE_GO_TEST_WORKER_ONLY=1 go test -race -count=1 ./internal/worker
 

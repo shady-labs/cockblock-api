@@ -47,6 +47,7 @@ func TestRadarVisibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkRadarHistory(t, ctx, store, item.id)
+	checkMetricStorage(t, ctx, store)
 	for _, tc := range []struct {
 		change, want string
 		public       int
@@ -60,6 +61,12 @@ func TestRadarVisibility(t *testing.T) {
 		if tc.change != "" {
 			if _, err := store.pool.Exec(ctx, tc.change); err != nil {
 				t.Fatal(err)
+			}
+		}
+		if tc.want == "both" {
+			page, err := store.PublicStatus(ctx, "pilot", time.Now().UnixMilli(), false)
+			if err != nil || len(page.Components) != 1 || !strings.Contains(string(page.Components[0].Windows), "buckets") || strings.Contains(string(page.Components[0].Windows), "latency") {
+				t.Fatalf("public history: %v", err)
 			}
 		}
 		entries, e := store.Radar(ctx)
@@ -88,13 +95,33 @@ func TestRadarVisibility(t *testing.T) {
 
 func checkRadarHistory(t *testing.T, ctx context.Context, store *Store, id string) {
 	t.Helper()
-	const until int64 = 1800000000000
+	until := time.Now().UnixMilli() - 1000
 	_, err := store.pool.Exec(ctx, `INSERT INTO overline.checks(workspace,monitor,time,state,latency,detail)
  SELECT 'pilot',$1,$2::bigint-age::bigint*3600000,state,latency,'private detail'
  FROM (VALUES (0,'operational',100),(0,'degraded',200),(0,'down',NULL),
  (1,'degraded',300),(6,'operational',400),(24,'operational',500),
  (168,'operational',600),(720,'down',NULL),(2160,'operational',800),
  (2161,'operational',900),(2,'pending',900)) s(age,state,latency)`, id, until)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = ScopedMonitorReads(store.pool, "pilot")(ctx, func(r monitorapi.WorkspaceReader) error {
+		result, e := r.Analytics(ctx, id, "90d")
+		if e != nil {
+			return e
+		}
+		var a struct {
+			P95, P99, Min, Max int
+			Buckets            []any
+		}
+		if e = json.Unmarshal(result.(json.RawMessage), &a); e != nil {
+			return e
+		}
+		if a.P95 != 600 || a.P99 != 600 || a.Min != 100 || a.Max != 600 || len(a.Buckets) < 3 {
+			t.Errorf("analytics %+v", a)
+		}
+		return nil
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

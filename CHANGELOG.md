@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add monitor latency percentiles, public uptime windows and server history with bounded raw, five-minute, hourly and daily retention in migration 009.
+
 - Add hourly, six-hour and daily radar history with per-interval latency, availability and worst state.
 
 - Keep HTTP and TCP checks on their scheduled cadence, expose the next due time and server clock on radar and shorten the feed cache to eight seconds.

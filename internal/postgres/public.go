@@ -59,9 +59,22 @@ func (s *Store) PublicStatus(ctx context.Context, slug string, now int64, compac
 
 func publicComponents(ctx context.Context, tx pgx.Tx, slug string, now int64, compact bool) ([]publicapi.Component, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT id,name,state,uptime,daily,source FROM (
+		SELECT id,name,state,uptime,daily,source,windows FROM (
 			SELECT m.id,m.name,CASE WHEN m.paused THEN 'paused' ELSE m.state END AS state,
-				h.uptime,h.daily,'' AS source,0 AS section,m.created
+				h.uptime,h.daily,'' AS source,0 AS section,m.created,
+                CASE WHEN $4 THEN NULL ELSE (
+                   SELECT json_agg(w ORDER BY days) FROM (
+                    SELECT days,$3::bigint AS until,sum(total) AS total,sum(passing) AS passing,
+                     json_agg(b ORDER BY slot) AS buckets FROM (
+                     SELECT days,slots-1-least(slots-1,($3::bigint-time)/width_ms) AS slot,
+                       count(*) AS total,count(*) FILTER(WHERE state!='down') AS passing,
+                       bool_or(state='degraded') AS degraded
+                     FROM overline.checks x
+                     JOIN (VALUES (1,24,3600000),(7,28,21600000),(30,30,86400000),(90,90,86400000))
+                     d(days,slots,width_ms) ON x.time >= $3::bigint-days::bigint*86400000
+                     WHERE x.workspace=m.workspace AND x.monitor=m.id AND x.time BETWEEN $2 AND $3 AND x.state!='pending'
+                     GROUP BY days,slot) b GROUP BY days
+                   ) w) END AS windows
 			FROM overline.monitors m
 			CROSS JOIN LATERAL (
 				SELECT (100.0 * sum(passing) / sum(total))::double precision AS uptime,
@@ -77,7 +90,7 @@ func publicComponents(ctx context.Context, tx pgx.Tx, slug string, now int64, co
 			) h
 			WHERE m.workspace=$1 AND m.published
 			UNION ALL
-			SELECT id,name,state,NULL,NULL,'manual',1,created
+			SELECT id,name,state,NULL,NULL,'manual',1,created,NULL
 			FROM overline.status_components WHERE workspace=$1
 		) components ORDER BY section,created,id`, slug, now-statusWindow.Milliseconds(), now, compact)
 	if err != nil {
@@ -88,8 +101,8 @@ func publicComponents(ctx context.Context, tx pgx.Tx, slug string, now int64, co
 	components := make([]publicapi.Component, 0)
 	for rows.Next() {
 		var item publicapi.Component
-		var daily []byte
-		if err := rows.Scan(&item.ID, &item.Name, &item.State, &item.Uptime, &daily, &item.Source); err != nil {
+		var daily, windows []byte
+		if err := rows.Scan(&item.ID, &item.Name, &item.State, &item.Uptime, &daily, &item.Source, &windows); err != nil {
 			return nil, err
 		}
 		if !compact && item.Source != "manual" {
@@ -97,6 +110,7 @@ func publicComponents(ctx context.Context, tx pgx.Tx, slug string, now int64, co
 				daily = []byte("null")
 			}
 			item.Daily = daily
+			item.Windows = windows
 		}
 		components = append(components, item)
 	}
