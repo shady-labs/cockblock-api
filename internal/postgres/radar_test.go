@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"encoding/json"
 	"net/url"
 	"os"
 	"strings"
@@ -45,6 +46,7 @@ func TestRadarVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	checkRadarHistory(t, ctx, store, item.id)
 	for _, tc := range []struct {
 		change, want string
 		public       int
@@ -81,5 +83,51 @@ func TestRadarVisibility(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
+	}
+}
+
+func checkRadarHistory(t *testing.T, ctx context.Context, store *Store, id string) {
+	t.Helper()
+	const until int64 = 1800000000000
+	_, err := store.pool.Exec(ctx, `INSERT INTO overline.checks(workspace,monitor,time,state,latency,detail)
+ SELECT 'pilot',$1,$2::bigint-age::bigint*3600000,state,latency,'private detail'
+ FROM (VALUES (0,'operational',100),(0,'degraded',200),(0,'down',NULL),
+ (1,'degraded',300),(6,'operational',400),(24,'operational',500),
+ (168,'operational',600),(720,'down',NULL),(2160,'operational',800),
+ (2161,'operational',900),(2,'pending',900)) s(age,state,latency)`, id, until)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := store.radarAt(ctx, until)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("read history: %v, %d items", err, len(items))
+	}
+	var windows []struct {
+		Days, Total, Passing int
+		Until                int64
+		Buckets              []struct {
+			Slot, Total, Passing int
+			Latency              *int
+			State                string
+		}
+	}
+	if err := json.Unmarshal(items[0].Windows, &windows); err != nil {
+		t.Fatal(err)
+	}
+	if len(windows) != 4 {
+		t.Fatal(string(items[0].Windows))
+	}
+	for i, tc := range []struct{ days, total, passing, last int }{{1, 6, 5, 23}, {7, 7, 6, 27}, {30, 8, 6, 29}, {90, 9, 7, 89}} {
+		w := windows[i]
+		if w.Days != tc.days || w.Total != tc.total || w.Passing != tc.passing || w.Until != until || len(w.Buckets) == 0 || w.Buckets[0].Slot != 0 || w.Buckets[len(w.Buckets)-1].Slot != tc.last {
+			t.Fatalf("window %+v", w)
+		}
+	}
+	hourly := windows[0].Buckets
+	if len(hourly) != 4 || hourly[2].State != "degraded" || hourly[3].State != "down" || hourly[3].Total != 3 || hourly[3].Passing != 2 || hourly[3].Latency == nil || *hourly[3].Latency != 150 {
+		t.Fatalf("hourly %+v", hourly)
+	}
+	if windows[2].Buckets[0].Latency != nil {
+		t.Fatal("invented timeout latency")
 	}
 }

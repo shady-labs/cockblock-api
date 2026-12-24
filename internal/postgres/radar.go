@@ -41,6 +41,8 @@ const radarCatalog = `WITH catalog AS (
 const radarMatch = `m.workspace='pilot' AND m.id=c.id
 AND m.target=c.url AND m.name=c.label AND m.kind='http' AND NOT m.paused`
 
+// Rolling slots are numbered oldest first. Include the exact window cutoff
+// in slot zero. Omit empty slots and derive totals from the same observations.
 const radarSQL = radarCatalog + `
 SELECT c.slug,c.label,m.state,m.period,m.checked,m.due,
  (SELECT json_agg(s ORDER BY s.time) FROM (
@@ -52,10 +54,25 @@ SELECT c.slug,c.label,m.state,m.period,m.checked,m.due,
    AND automatic AND opened >= $5::bigint-7776000000 ORDER BY opened DESC LIMIT 12
  ) i),
  (SELECT json_agg(h ORDER BY h.days) FROM (
-   SELECT days,count(*) AS total,count(*) FILTER (WHERE x.state!='down') AS passing,min(x.time) AS since
-   FROM overline.checks x JOIN (VALUES(1),(7),(30),(90)) d(days) ON x.time >= $5::bigint-days::bigint*86400000
-   WHERE x.workspace=m.workspace AND x.monitor=m.id AND x.time BETWEEN $5::bigint-7776000000 AND $5
-    AND x.state!='pending' GROUP BY days
+   SELECT days, $5::bigint AS until, min(first_check) AS since,
+     sum(total) AS total, sum(passing) AS passing,
+     json_agg(json_build_object('slot',slot,'total',total,'passing',passing,
+       'latency',latency,'state',state) ORDER BY slot) AS buckets
+   FROM (
+     SELECT days, slots-1-least(slots-1,($5::bigint-x.time)/width_ms) AS slot,
+       min(x.time) AS first_check, count(*) AS total,
+       count(*) FILTER (WHERE x.state!='down') AS passing,
+       round(avg(x.latency)) AS latency,
+       CASE WHEN bool_or(x.state='down') THEN 'down'
+            WHEN bool_or(x.state='degraded') THEN 'degraded'
+            ELSE 'operational' END AS state
+     FROM overline.checks x
+     JOIN (VALUES (1,24,3600000),(7,28,21600000),(30,30,86400000),(90,90,86400000))
+       d(days,slots,width_ms) ON x.time >= $5::bigint-days::bigint*86400000
+     WHERE x.workspace=m.workspace AND x.monitor=m.id AND x.time BETWEEN $5::bigint-7776000000 AND $5
+       AND x.state!='pending'
+     GROUP BY days,slot
+   ) AS bins GROUP BY days
  ) h)
 FROM catalog c JOIN overline.monitors m ON ` + radarMatch + `
 JOIN overline.workspaces w ON w.slug=m.workspace AND w.page_enabled
@@ -72,9 +89,13 @@ func catalogArgs() []any {
 	return []any{slugs, ids, labels, urls}
 }
 func (db *Store) Radar(ctx context.Context) ([]RadarItem, error) {
+	return db.radarAt(ctx, time.Now().UnixMilli())
+}
+
+func (db *Store) radarAt(ctx context.Context, until int64) ([]RadarItem, error) {
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	rows, err := db.Pool().Query(ctx, radarSQL, append(catalogArgs(), time.Now().UnixMilli())...)
+	rows, err := db.Pool().Query(ctx, radarSQL, append(catalogArgs(), until)...)
 	if err != nil {
 		return nil, err
 	}
