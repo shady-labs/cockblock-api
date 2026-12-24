@@ -2,5 +2,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "express",
+  "buildCommand": "node scripts/vercel-migrate.mjs",
   "regions": ["iad1"]
 }

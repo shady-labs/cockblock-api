@@ -8,6 +8,8 @@ coverage/
 tests/
 *.md
 overline.env
-supabase/
+supabase/.temp/
+supabase/pilot.sql
+supabase/setup-migrator.sql
 data/
 agent/overline-agent

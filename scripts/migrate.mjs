@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { postgresDriver } from '../src/database/postgres/index.mjs';
+import { postgresDriver } from '../src/database/postgres/driver.mjs';
 
 export function migrations() {
   const dir = new URL('../supabase/migrations/', import.meta.url);
@@ -50,14 +50,14 @@ export async function applyPending(client, files) {
   return pending.map(f => f.name);
 }
 
-if (import.meta.main) {
+export async function migrate() {
   const files = migrations();
   const url = process.env.SUPABASE_MIGRATION_URL;
   const ref = process.env.SUPABASE_PROJECT_REF;
   if (!url || !ref || !process.env.OVERLINE_DATABASE_CA) throw new Error('Missing release database settings');
   const db = new URL(url);
   if (db.protocol !== 'postgresql:' || db.port !== '5432' || db.pathname !== '/postgres' ||
-      !db.hostname.endsWith('.pooler.supabase.com') || db.username !== 'postgres.' + ref || db.search || db.hash)
+      !db.hostname.endsWith('.pooler.supabase.com') || !['postgres.' + ref, 'overline_migrator.' + ref].includes(db.username) || db.search || db.hash)
     throw new Error('Expected the selected project’s Supabase session pooler URL');
   const pool = await postgresDriver(url);
   try {
@@ -67,3 +67,5 @@ if (import.meta.main) {
     await pool.close();
   }
 }
+
+if (import.meta.main) await migrate();

@@ -1,6 +1,16 @@
 # Releasing Overline API
 
-Vercel builds `master` pushes and merges for production in `team-shady/cockblock-api`. Other branches get preview URLs. Keep `OVERLINE_API_CD` unset to avoid duplicate releases. GitHub Actions checks run independently and do not gate native builds. Native builds do not run migrations or move the scheduler. Configure a separate preview database and app origin before testing authenticated requests.
+Vercel builds `master` pushes and merges for production in `team-shady/cockblock-api`. Other branches get preview URLs. Keep `OVERLINE_API_CD` unset to avoid duplicate releases. GitHub Actions checks run independently and do not gate native builds. The native production build checks migrations before publishing the API. The scheduler stays in place. Configure a separate preview database and app origin before testing authenticated requests.
+
+## Supabase migrations on master
+
+Activation requires the one-time role setup and Vercel production secrets below before merging this branch.
+
+Add the next file under `supabase/migrations/`, starting with `009_short_description.sql`. Keep numbers contiguous and applied files immutable. Leave transaction control to the runner. Use backward-compatible SQL so the previous API can run during deployment. Grant only the runtime privileges needed for new objects. Run `npm test` before pushing. Preview builds validate file names and the frozen baseline without connecting to production.
+
+On every production Git build, `scripts/vercel-migrate.mjs` checks repository, branch and deployment context. It uses the TLS session pooler on port 5432, acquires a transaction lock, checks the schema and verifies the hashes in `overline_release.applied`. Files 001–008 are already installed. Only pending SQL runs. A failure stops the build. A subsequent Vercel failure or application rollback cannot undo a committed migration. Fix forward with another file. Never run a second migration pipeline alongside this one.
+
+For a new environment review `supabase/setup-migrator.sql` after installing 001–008. The bootstrap changes ownership of application tables and the admin function. Assign the role a generated login securely. Configure production-only SUPABASE_PROJECT_REF, SUPABASE_MIGRATION_URL (overline_migrator.<ref> session pooler), and OVERLINE_DATABASE_CA on the API project. Vercel project secrets are also available to server functions. Keep deploy access restricted. Application queries continue using OVERLINE_DATABASE_URL and the restricted runtime role.
 
 ## Live pilot routing
 
