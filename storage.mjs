@@ -64,6 +64,8 @@ export function catalog() {
     workspaces: () => db.all('SELECT slug,name FROM workspaces ORDER BY slug'),
     workerLastSeen: () => db.get("SELECT value FROM runtime WHERE key='worker'")?.value ?? null,
     workerSeen: time => db.run("INSERT OR REPLACE INTO runtime VALUES ('worker',?)", time),
+    latestServers: slug => db.all("SELECT id,name,json_extract(history,'$[#-1]') AS sample FROM servers WHERE workspace=?", slug)
+      .map(row => ({ ...row, sample: JSON.parse(row.sample) })),
     servers: slug => db.all('SELECT id,name,history FROM servers WHERE workspace=? ORDER BY created,id', slug)
       .map(row => ({ ...row, history: JSON.parse(row.history) })),
     addServer(slug, id, name, token) {
@@ -130,6 +132,9 @@ function openWorkspace(slug) {
     'CREATE TABLE IF NOT EXISTS subscriptions (',
     '  id TEXT PRIMARY KEY, monitor TEXT REFERENCES monitors(id) ON DELETE CASCADE, name TEXT NOT NULL,',
     "  url TEXT NOT NULL, event TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL",
+    ');',
+    'CREATE TABLE IF NOT EXISTS infrastructure_alerts (',
+    '  subscription TEXT PRIMARY KEY REFERENCES subscriptions(id) ON DELETE CASCADE, active TEXT NOT NULL',
     ');',
     'CREATE TABLE IF NOT EXISTS outbox (',
     '  id TEXT PRIMARY KEY, subscription TEXT NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,',
@@ -316,6 +321,19 @@ function openWorkspace(slug) {
         return true;
       });
     },
+    infrastructureAlerts: (now, evaluate, latest) => db.transaction(() => {
+      const routes = db.all("SELECT id FROM subscriptions WHERE enabled=1 AND event='infrastructure'");
+      if (!routes.length) return;
+      const servers = latest();
+      for (const { id } of routes) {
+        const old = db.get('SELECT active FROM infrastructure_alerts WHERE subscription=?', id)?.active ?? '{}';
+        const { active, changes } = evaluate(JSON.parse(old), servers, now);
+        if (old !== JSON.stringify(active)) {
+          db.run('INSERT OR REPLACE INTO infrastructure_alerts VALUES (?,?)', id, JSON.stringify(active));
+        }
+        for (const { event, data } of changes) enqueue(id, event, data, now);
+      }
+    }),
     listSubscriptions: () => db.all('SELECT id,name,monitor,event,enabled,created FROM subscriptions ORDER BY created DESC'),
     addSubscription(input) {
       const id = randomUUID();

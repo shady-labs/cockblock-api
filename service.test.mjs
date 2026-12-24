@@ -253,6 +253,35 @@ async function exerciseLifecycle(t, storage) {
   assert.deepEqual(mixed.components.map(item => item.id), [monitor.id, manual.id]);
   assert.equal(mixed.incidents[0].id, outage.incident);
   assert.equal(mixed.incidents[0].componentId, monitor.id);
+
+  worker.stop();
+  const local = await request(serverPath, { method: 'POST', key: harbor, body: { name: 'Private node' }, status: 201 });
+  const services = { docker: 'ok', config: 'ok', containers: [{name:'cache',state:'running',health:'unhealthy'}],
+    checks: [{name:'api',type:'http',code:503,up:false,latency:18, target:'secret'}] };
+  await report({...metrics,services:{...services,checks:Array(9).fill(services.checks[0])}},400,local.token);
+  await report({...metrics,cpu:90,services},204,local.token);
+  assert.ok(!JSON.stringify(await request(serverPath, {key:harbor})).includes('secret'));
+  assert.ok(!JSON.stringify(await request('/status/harbor/data')).includes('Private node'));
+  const route = await request('/v1/webhooks', { method:'POST',key:harbor,status:201,
+    body:{name:'Fleet',url:'https://example.com/hook',event:'infrastructure'} });
+  const notifications = [];
+  const tick = async () => {
+    const w = createWorker({storage,autostart:false,runCheck:async()=>({state:'operational',latency:1,detail:'OK'}),
+      sendWebhook:async item=>{ if(item.subscription===route.id) notifications.push(JSON.parse(item.payload)); return {ok:true,detail:'OK'}; }});
+    await w.runOnce();
+  };
+  await tick();
+  await tick();
+  assert.equal(notifications.length,1);
+  assert.equal(notifications[0].problems.length,3);
+  assert.equal(notifications[0].server.id,local.id);
+  await registry.report(local.token, () => [{...metrics,time:Date.now()-92000}]);
+  await tick();
+  assert.deepEqual(notifications[1].problems,['Offline']);
+  await report(metrics,204,local.token);
+  await tick();
+  assert.equal(notifications[2].event,'infrastructure_recovery');
+  assert.equal(notifications.length,3);
 }
 
 test('SQLite workspace, check, alert, and status lifecycle', t => exerciseLifecycle(t, sqliteStorage()));
@@ -283,6 +312,7 @@ test('PostgreSQL workspace, check, alert, status, and worker lease lifecycle', a
   assert.equal(await legacyTheme(), 'light');
   await db.exec("DELETE FROM overline.workspaces WHERE slug='legacy'");
   await db.exec(readFileSync(new URL('./supabase/migrations/005_infrastructure.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('./supabase/migrations/006_infrastructure_alerts.sql', import.meta.url), 'utf8'));
   const wrap = client => ({
     async query(sql, parameters) {
       const result = await client.query(sql, parameters);

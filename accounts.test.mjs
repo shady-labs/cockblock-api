@@ -54,7 +54,7 @@ function authenticator(origin) {
 
 test('passkeys create isolated workspaces and let an owner manage monitors, alerts, and status', async t => {
   const engine = new PGlite();
-  for (const file of ['001_overline.sql', '002_self_service.sql', '003_status_page_components.sql', '004_status_page_theme.sql', '005_infrastructure.sql']) {
+  for (const file of ['001_overline.sql', '002_self_service.sql', '003_status_page_components.sql', '004_status_page_theme.sql', '005_infrastructure.sql', '006_infrastructure_alerts.sql']) {
     await engine.exec(readFileSync(new URL('./supabase/migrations/' + file, import.meta.url), 'utf8'));
   }
   const wrap = target => ({

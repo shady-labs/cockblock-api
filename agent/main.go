@@ -23,17 +23,18 @@ type counters struct {
 }
 
 type sample struct {
-	CPU        int    `json:"cpu"`
-	Memory     uint64 `json:"memory"`
-	MemoryUsed uint64 `json:"memoryUsed"`
-	Disk       uint64 `json:"disk"`
-	DiskUsed   uint64 `json:"diskUsed"`
-	RX         uint64 `json:"rx"`
-	TX         uint64 `json:"tx"`
-	Uptime     uint64 `json:"uptime"`
-	Cores      int    `json:"cores"`
-	Kernel     string `json:"kernel"`
-	Arch       string `json:"arch"`
+	Services   services `json:"services"`
+	CPU        int      `json:"cpu"`
+	Memory     uint64   `json:"memory"`
+	MemoryUsed uint64   `json:"memoryUsed"`
+	Disk       uint64   `json:"disk"`
+	DiskUsed   uint64   `json:"diskUsed"`
+	RX         uint64   `json:"rx"`
+	TX         uint64   `json:"tx"`
+	Uptime     uint64   `json:"uptime"`
+	Cores      int      `json:"cores"`
+	Kernel     string   `json:"kernel"`
+	Arch       string   `json:"arch"`
 }
 
 func read(path string) (string, error) {
@@ -201,6 +202,7 @@ func main() {
 			metrics, err = collect(previous, current, disk)
 			previous = current
 			if err == nil {
+				metrics.Services = collectServices("/overline")
 				err = report(client, origin.JoinPath("v1/agent/report").String(), token, metrics)
 			}
 		}

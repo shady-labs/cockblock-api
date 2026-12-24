@@ -6,6 +6,19 @@ Open **Infrastructure → Add server**, enter a name, choose **Get install comma
 
 The installer measures the filesystem containing `~/.overline-disk`. Check `docker logs overline-agent` for the first report. The container restarts unless stopped. Docker administrators can inspect its environment. Removing the server from the dashboard revokes its token.
 
+## Docker discovery and private checks
+
+The new installer mounts `~/.overline/services` read-only at `/overline`. Keep the parent directory private and its services directory traversable by UID 65534. With Docker monitoring selected, the installer snapshots container names, state and status using the host Docker CLI. It adds a user cron entry marked `# overline-docker` to refresh the snapshot every minute. Enable cron and ensure its PATH includes Docker. The agent sees up to 50 containers. Delete the marked entry with `crontab -e` when retiring the agent.
+
+The agent rereads `/overline/checks` every 30 seconds. For native operation put this file at that path. For Docker edit `~/.overline/services/checks` on the host and make the file readable by UID 65534. List up to eight distinct names and local URLs, one pair per line.
+
+```text
+api http://127.0.0.1:8080/health
+database tcp://192.168.1.20:5432
+```
+
+Use only services you administer. The installer command contains reversible base64 targets. Never include credentials. The agent rejects public addresses, arbitrary hostnames, query strings and user info. It does not follow redirects. HTTP 2xx and 3xx pass. TCP only tests connection. Checks time out after four seconds. Only labels, protocol, results, HTTP status and latency are reported.
+
 ## Manual installation from source
 
 For manual setup, use the workspace API to POST a name to `/v1/servers` without the install flag. Save the returned token as `OVERLINE_TOKEN` and the dashboard origin as `OVERLINE_URL` on that Linux host in a private file called `overline.env`. Set permissions to 600. Each token can send reports for one server. To revoke it and erase the history, remove the server in Overline. Register again if you lose the token.
@@ -25,7 +38,7 @@ docker run -d --name overline-agent --restart unless-stopped \
   -e OVERLINE_DISK_PATH=/disk -v "$PWD/.overline-disk:/disk:ro" overline-agent
 ```
 
-Stop and remove the container with `docker rm -f overline-agent` when decommissioning the server. Docker Desktop reports its Linux VM. Per-container metrics are outside this release.
+Stop and remove the container with `docker rm -f overline-agent` when decommissioning the server. Docker Desktop reports its Linux VM. For optional service monitoring add a read-only bind mount from the snapshot directory to `/overline`. Container state and health are available. CPU and memory are host-level.
 
 ## Native Linux
 
@@ -33,6 +46,6 @@ With Go 1.23 or newer, run `go -C agent build -o overline-agent .`. Run the bina
 
 ## Reading the dashboard
 
-The first sample takes about one second. Subsequent reports arrive every 30 seconds. Overline keeps the latest 60 reports per server, up to 20 servers per workspace. The dashboard refreshes every 20 seconds while visible. Waiting means the first report is pending. Offline means more than 90 seconds have passed since the last report, including when the agent loses connectivity. High usage means CPU, RAM or disk usage has reached 90% in the latest report. These badges are private dashboard indicators.
+The first sample takes about one second. Subsequent reports arrive every 30 seconds. Overline keeps the latest 60 reports per server, up to 20 servers per workspace. The dashboard refreshes every 20 seconds while visible. Waiting means the first report is pending. Offline means more than 90 seconds have passed since the last report, including when the agent loses connectivity. High usage means CPU, RAM or disk usage has reached 90% in the latest report. Infrastructure alerts are opt-in. In Alerts, choose All servers to send webhook updates when problems change and an all-clear on recovery.
 
 CPU excludes idle and I/O wait. RAM uses total minus available memory. Disk uses filesystem capacity minus free blocks. Network shows combined receive and transmit bytes per second across non-loopback interfaces. Virtual bridges can count the same traffic on multiple interfaces. The network chart scales to the largest sample in the displayed history.

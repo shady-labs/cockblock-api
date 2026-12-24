@@ -3,7 +3,7 @@ FROM node:24-bookworm-slim
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-COPY --chown=node:node postgres.mjs runtime-storage.mjs storage.mjs worker.mjs network.mjs ./
+COPY --chown=node:node infrastructure.mjs accounts.mjs postgres.mjs runtime-storage.mjs storage.mjs worker.mjs network.mjs ./
 ENV VERCEL=1
 USER node
 CMD ["node", "worker.mjs"]

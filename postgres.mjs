@@ -319,6 +319,21 @@ export function createPostgresStorage(db) {
         return openIncident(client, input, Date.now());
       }),
       updateIncident: (id, input) => db.transaction(client => appendUpdate(client, id, input.state, input.message, Date.now())),
+      infrastructureAlerts: (now, evaluate) => db.transaction(async client => {
+        const routes = await rows(client,
+          "SELECT id FROM overline.subscriptions WHERE workspace=$1 AND enabled AND event='infrastructure' ORDER BY id FOR UPDATE", slug);
+        if (!routes.length) return;
+        const servers = await rows(client, 'SELECT id,name,history->-1 AS sample FROM overline.servers WHERE workspace=$1 ORDER BY id', slug);
+        for (const { id } of routes) {
+          const old = await one(client, 'SELECT active FROM overline.infrastructure_alerts WHERE workspace=$1 AND subscription=$2', slug, id);
+          const { active, changes } = evaluate(old?.active ?? {}, servers, now);
+          if (changes.length || Object.keys(old?.active ?? {}).length !== Object.keys(active).length) {
+            await client.query('INSERT INTO overline.infrastructure_alerts(workspace,subscription,active) VALUES ($1,$2,$3)' +
+              ' ON CONFLICT (workspace,subscription) DO UPDATE SET active=excluded.active', [slug, id, JSON.stringify(active)]);
+          }
+          for (const { event, data } of changes) await enqueue(client, id, event, data, now);
+        }
+      }),
       listSubscriptions: () => all('SELECT id,name,monitor,event,enabled,created FROM overline.subscriptions WHERE workspace=$1 ORDER BY created DESC'),
       addSubscription: input => db.transaction(async client => {
         await requireCapacity(client, 'subscriptions', 25);

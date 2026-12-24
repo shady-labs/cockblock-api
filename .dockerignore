@@ -4,6 +4,7 @@ data/
 overline.env
 agent/*
 !agent/main.go
+!agent/services.go
 !agent/go.mod
 !agent/Dockerfile
 !agent/install.sh

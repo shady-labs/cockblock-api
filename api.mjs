@@ -1,4 +1,5 @@
 
+import { issues } from './infrastructure.mjs';
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -8,11 +9,12 @@ import { runtimeStorage, sqliteStorage } from './runtime-storage.mjs';
 import { endpoint, tcpTarget } from './network.mjs';
 import { statusHtml } from './status.mjs';
 
-// Serve only the three build inputs, with no repository credentials or host config.
+// Serve only the required build inputs, with no repository credentials or host config.
 const installer = readFileSync(new URL('./agent/install.sh', import.meta.url), 'utf8')
   .replace('# BUILD_INPUTS', () => [
     ['Dockerfile', readFileSync(new URL('./agent/Dockerfile', import.meta.url), 'utf8')],
     ['go.mod', readFileSync(new URL('./agent/go.mod', import.meta.url), 'utf8')],
+    ['services.go', readFileSync(new URL('./agent/services.go', import.meta.url), 'utf8')],
     ['main.go', readFileSync(new URL('./agent/main.go', import.meta.url), 'utf8')]
   ].map(([name, source]) => `cat > "$build/${name}" <<'OVERLINE_EOF'\n${source}\nOVERLINE_EOF`).join('\n'));
 
@@ -102,6 +104,27 @@ function processUpdate(body) {
   return { state: choice(body.state, 'state', states), message: text(body.message, 'message', 1500) };
 }
 
+function serviceSample(input) {
+  if (!input || !Array.isArray(input.containers) || input.containers.length > 50 ||
+      !Array.isArray(input.checks) || input.checks.length > 8) throw bad('Invalid agent services.');
+  return {
+    docker: choice(input.docker, 'docker', ['off', 'ok', 'limited', 'stale', 'invalid']),
+    config: choice(input.config, 'config', ['ok', 'invalid']),
+    containers: input.containers.map(c => ({
+      name: text(c?.name, 'container name', 128),
+      state: text(c.state, 'container state', 24),
+      health: choice(c.health, 'health', ['healthy', 'unhealthy', 'starting', 'none'])
+    })),
+    checks: input.checks.map(c => ({
+      name: text(c?.name, 'check name', 48),
+      type: choice(c.type, 'protocol', ['http', 'https', 'tcp']),
+      up: Boolean(bit(c.up, 'up')),
+      latency: integer(c.latency, 'latency', 0, 60000),
+      code: integer(c.code ?? 0, 'code', 0, 999)
+    }))
+  };
+}
+
 function serverSample(body) {
   const sample = {
     kernel: text(body.kernel, 'kernel', 120),
@@ -116,6 +139,7 @@ function serverSample(body) {
     sample[used] = integer(body[used], used, 0, sample[key]);
   }
   for (const key of ['rx', 'tx']) sample[key] = integer(body[key], key, 0, Number.MAX_SAFE_INTEGER);
+  if (body.services !== undefined) sample.services = serviceSample(body.services);
   return sample;
 }
 
@@ -124,7 +148,7 @@ export function serverState(history, now) {
   if (!last) return 'pending';
   if (now - last.time > 90_000) return 'offline';
   if (last.cpu >= 90 || last.memoryUsed / last.memory >= .9 || last.diskUsed / last.disk >= .9) return 'warning';
-  return 'online';
+  return issues(last).length ? 'attention' : 'online';
 }
 
 async function json(req) {
@@ -216,6 +240,9 @@ export function createRequestHandler(storage = sqliteStorage(), { accountWorkspa
       const accepted = await registry.report(key, history => {
         const now = Date.now();
         if (history.length && now - history.at(-1).time < 15_000) throw new ApiError(429, 'Report too frequent.');
+        // The inventory is a current snapshot. Keep check history for the dashboard.
+        const previous = history.at(-1);
+        if (previous?.services) delete previous.services.containers;
         return [...history.slice(-59), { ...sample, time: now }];
       });
       if (!accepted) throw new ApiError(401, 'Invalid agent token.');
@@ -306,9 +333,10 @@ export function createRequestHandler(storage = sqliteStorage(), { accountWorkspa
     if (path === '/v1/webhooks' && method === 'POST') {
       const body = await json(req);
       if ((await db.counts()).subscriptions >= 25) throw new ApiError(409, 'This workspace has reached 25 webhooks.');
+      if (body.event === 'infrastructure' && body.monitorId) throw bad('Infrastructure alerts apply to all servers.');
       const item = await db.addSubscription({
         name: text(body.name, 'name', 80), url: urlTarget(body.url, 'url'),
-        monitor: await monitorReference(body.monitorId, db), event: choice(body.event ?? 'both', 'event', ['both', 'down', 'recovery'])
+        monitor: await monitorReference(body.monitorId, db), event: choice(body.event ?? 'both', 'event', ['both', 'down', 'recovery', 'infrastructure'])
       });
       return send(res, 201, item);
     }

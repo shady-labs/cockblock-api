@@ -1,4 +1,5 @@
 
+import { evaluate } from './infrastructure.mjs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { runtimeStorage, sqliteStorage } from './runtime-storage.mjs';
@@ -10,6 +11,7 @@ export function createWorker({ storage = sqliteStorage(), runCheck = probe, send
   const deliveries = new Set();
   const pending = new Set();
   let cursor = 0;
+  let lastInfrastructure = 0;
   let lastPrune = 0;
   let lastSeen = 0;
   let cycle;
@@ -37,6 +39,9 @@ export function createWorker({ storage = sqliteStorage(), runCheck = probe, send
           .catch(error => console.error('Check failed to finish.', error.message))
           .finally(() => checks.delete(item.id)));
       }
+      if (now - lastInfrastructure >= 10_000) {
+        await db.infrastructureAlerts(now, evaluate, () => registry.latestServers(slug));
+      }
       const deliveryCapacity = Math.min(6, 12 - deliveries.size);
       for (const item of deliveryCapacity ? await db.dueDeliveries(now, deliveryCapacity) : []) {
         if (deliveries.has(item.id)) continue;
@@ -51,6 +56,7 @@ export function createWorker({ storage = sqliteStorage(), runCheck = probe, send
           .finally(() => deliveries.delete(item.id)));
       }
     }
+    if (now - lastInfrastructure >= 10_000) lastInfrastructure = now;
     if (now - lastPrune >= 3_600_000) lastPrune = now;
     if (clients.length) cursor = (cursor + 1) % clients.length;
     if (now - lastSeen >= 10_000) {
