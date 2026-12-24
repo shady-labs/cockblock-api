@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { once } from 'node:events';
+import { migrations } from './scripts/migrate.mjs';
 
 import express from 'express';
 import { PGlite } from '@electric-sql/pglite';
@@ -60,6 +61,7 @@ test('passkeys create isolated workspaces and let an owner manage monitors, aler
   await engine.exec('CREATE ROLE overline_runtime');
   await engine.exec(readFileSync(new URL('./supabase/migrations/007_platform_admin.sql', import.meta.url), 'utf8'));
   await engine.exec(readFileSync(new URL('./supabase/migrations/008_admin_owner.sql', import.meta.url), 'utf8'));
+  for (const file of migrations().slice(8)) await engine.exec(file.sql);
   const permissions = await engine.query(`SELECT
     has_table_privilege('overline_runtime','overline.platform_admins','SELECT') AS readable,
     has_table_privilege('overline_runtime','overline.platform_admins','INSERT,UPDATE,DELETE') AS grantable,

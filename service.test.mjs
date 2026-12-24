@@ -5,6 +5,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
+import { migrations } from './scripts/migrate.mjs';
 
 process.env.OVERLINE_DATA = mkdtempSync(join(tmpdir(), 'overline-test-'));
 const { createApi, serverState } = await import('./api.mjs');
@@ -315,6 +316,7 @@ test('PostgreSQL workspace, check, alert, status, and worker lease lifecycle', a
   await db.exec(readFileSync(new URL('./supabase/migrations/006_infrastructure_alerts.sql', import.meta.url), 'utf8'));
   await db.exec(readFileSync(new URL('./supabase/migrations/007_platform_admin.sql', import.meta.url), 'utf8'));
   await db.exec(readFileSync(new URL('./supabase/migrations/008_admin_owner.sql', import.meta.url), 'utf8'));
+  for (const file of migrations().slice(8)) await db.exec(file.sql);
   const wrap = client => ({
     async query(sql, parameters) {
       const result = await client.query(sql, parameters);
