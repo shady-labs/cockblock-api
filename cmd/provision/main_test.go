@@ -85,6 +85,14 @@ func TestWorkspaceLifecycle(t *testing.T) {
 	key := provision("rotate", slug)
 	call("GET", "/v1/workspace", old, "", 401)
 	call("GET", "/v1/workspace", key, "", 200)
+	for _, invalid := range []string{"", old} {
+		rejected := request("GET", "/v1/monitors?recentChecks=0", invalid, "")
+		if rejected.Code != 401 || rejected.Header().Get("WWW-Authenticate") == "" || !strings.Contains(rejected.Body.String(), "workspace API key") {
+			t.Fatal("authorization must precede query validation")
+		}
+	}
+	call("GET", "/v1/monitors?recentChecks=0", key, "", 400)
+	call("GET", "/v1/monitors?recentChecks=1", key, "", 200)
 	call("GET", "/app/api/monitors", key, "", 401)
 	call("GET", "/app/auth/session", "", "", 200)
 	call("GET", "/admin/overview", "", "", 401)

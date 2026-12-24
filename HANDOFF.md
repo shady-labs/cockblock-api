@@ -1,5 +1,13 @@
 # down bad API handoff
 
+## Architecture cleanup
+
+The root executable owns startup. Session checks run through identity and workspace keys resolve through the store. Monitor reads consume the authorized scope. The radar feed and authenticated visibility labels share a PostgreSQL predicate. Keep the existing published flag for older clients.
+
+Verified vet and race tests in both Go modules, disposable TLS PostgreSQL integration tests, the separate scheduled cycle, installer syntax, Linux amd64 and macOS and Windows amd64/arm64 builds, preview build and runtime check. Cross-builds do not verify native installation.
+
+Release this API before the companion web change. No schema or credential changes. At PR creation production verification is pending. Check the deployed commit, migration preflight, radar feed and worker heartbeat after promotion. Roll back the API deployment if needed.
+
 ## Agent workflow
 
 [AGENTS.md](AGENTS.md) now documents Go package ownership, native agents, fixture safety and the production migration gate. Keep the shared workflow aligned with the companion repo. Go vet and race suites passed in both modules, along with installer syntax and the preview build. Optional PostgreSQL fixtures were not configured. This documentation change follows the normal PR and Vercel release path. No application, schema or credential changes.

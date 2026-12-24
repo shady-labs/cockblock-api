@@ -77,7 +77,8 @@
         "status": "paused",
         "target": "https://example.org/",
         "timeoutSeconds": 8,
-        "type": "http"
+        "type": "http",
+        "visibility": "private"
       }
     ]
   },

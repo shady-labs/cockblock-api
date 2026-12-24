@@ -6,8 +6,7 @@ import (
 )
 
 var (
-	ErrUnauthorized = errors.New("workspace authorization failed")
-	ErrNotFound     = errors.New("resource not found")
+	ErrNotFound = errors.New("resource not found")
 )
 
 type Monitor struct {
@@ -20,6 +19,7 @@ type Monitor struct {
 	TimeoutSeconds   int       `json:"timeoutSeconds"`
 	SlowMS           int       `json:"slowMs"`
 	FailureThreshold int       `json:"failureThreshold"`
+	Visibility       string    `json:"visibility"`
 	Published        bool      `json:"published"`
 	Paused           bool      `json:"paused"`
 	CheckedAt        *int64    `json:"checkedAt"`
@@ -36,38 +36,6 @@ type Sample struct {
 type Check struct {
 	Sample
 	Detail string `json:"detail"`
-}
-
-// Workspace reads share a scoped snapshot for authorization and data.
-// The caller never supplies a workspace slug.
-type Store interface {
-	ReadWorkspace(ctx context.Context, key string, read func(WorkspaceReader) error) error
-}
-
-type DashboardStore interface {
-	DashboardSession(ctx context.Context, token string, now int64) (*Session, error)
-	ReadDashboard(ctx context.Context, token string, now int64, read func(WorkspaceReader) error) error
-}
-
-type Session struct {
-	User       SessionUser      `json:"user"`
-	Admin      bool             `json:"admin"`
-	Workspace  SessionWorkspace `json:"workspace"`
-	Workspaces []WorkspaceLink  `json:"workspaces"`
-}
-
-type SessionUser struct {
-	Name string `json:"name"`
-}
-
-type WorkspaceLink struct {
-	Slug string `json:"slug"`
-	Name string `json:"name"`
-}
-
-type SessionWorkspace struct {
-	WorkspaceLink
-	Pilot bool `json:"pilot"`
 }
 
 type WorkspaceReader interface {

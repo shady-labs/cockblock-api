@@ -116,7 +116,7 @@ func (t transport) request(ctx context.Context, value string, delivery *outbox.D
 }
 
 // Never surface a webhook URL, credentials, resolved address or query string in
-// dashboard-facing failures. Preserve the common Node transport codes.
+// dashboard-facing failures. Preserve the existing transport codes.
 func failure(ctx context.Context, err error, action string) string {
 	var dns *net.DNSError
 	var nerr net.Error

@@ -50,7 +50,7 @@ func passkeyServer(rpID, origin string) (*webauthn.WebAuthn, error) {
 	})
 }
 
-// Keep a common registration algorithm set for browser sessions spanning a Node/Go release.
+// Keep a common registration algorithm set for existing browser sessions.
 func algorithms() []protocol.CredentialParameter {
 	return []protocol.CredentialParameter{
 		{Type: protocol.PublicKeyCredentialType, Algorithm: webauthncose.AlgES256},
@@ -228,7 +228,7 @@ func (h *handler) authenticate(ctx context.Context, data []byte, challenge, prio
 	if err != nil || base64.RawURLEncoding.EncodeToString(parsed.RawID) != key.ID || !bytes.Equal(parsed.Response.UserHandle, []byte(key.UserID)) {
 		return invalid
 	}
-	// Node stores the COSE key and counter, without the historical backup flags.
+	// Existing records store the COSE key and counter, without the historical backup flags.
 	// Use the library's protocol verifier for this record format. Require user
 	// verification and presence, check the owner above, then enforce replay limits.
 	c := h.web.Config

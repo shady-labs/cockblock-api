@@ -13,8 +13,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-
-	"github.com/shady-labs/cockblock-api/internal/monitorapi"
 )
 
 type Store struct{ pool *pgxpool.Pool }
@@ -67,35 +65,9 @@ func poolConfig(connectionURL, ca string) (*pgxpool.Config, error) {
 
 func (s *Store) Close() { s.pool.Close() }
 
-func (s *Store) ReadWorkspace(ctx context.Context, key string, read func(monitorapi.WorkspaceReader) error) error {
-	return s.readScoped(ctx, read, "SELECT slug FROM overline.workspaces WHERE token_hash=$1", hashCredential(key))
-}
-
-func (s *Store) ReadDashboard(ctx context.Context, token string, now int64, read func(monitorapi.WorkspaceReader) error) error {
-	return s.readScoped(ctx, read, `
-		SELECT s.workspace FROM overline.app_sessions s
-		JOIN overline.app_users u ON u.id=s.user_id AND NOT u.suspended
-		JOIN overline.workspaces w ON w.slug=s.workspace
-		WHERE s.token_hash=$1 AND s.expires>$2`, hashCredential(token), now)
-}
-
 func hashCredential(token string) string {
 	digest := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(digest[:])
-}
-
-func (s *Store) readScoped(ctx context.Context, read func(monitorapi.WorkspaceReader) error, query string, args ...any) error {
-	return s.snapshot(ctx, func(ctx context.Context, tx pgx.Tx) error {
-		var workspace string
-		err := tx.QueryRow(ctx, query, args...).Scan(&workspace)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return monitorapi.ErrUnauthorized
-		}
-		if err != nil {
-			return err
-		}
-		return read(reader{ctx: ctx, tx: tx, workspace: workspace})
-	})
 }
 
 func (s *Store) snapshot(ctx context.Context, read func(context.Context, pgx.Tx) error) error {
@@ -144,4 +116,21 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
 		}
 		return nil
 	})
+}
+
+type WorkspaceAccess struct {
+	Slug      string `json:"slug"`
+	Name      string `json:"name"`
+	SelfServe bool   `json:"selfServe"`
+}
+
+var ErrUnknownWorkspace = errors.New("unknown workspace key")
+
+func (s *Store) ResolveWorkspace(ctx context.Context, key string) (WorkspaceAccess, error) {
+	var access WorkspaceAccess
+	err := s.pool.QueryRow(ctx, "SELECT slug,name,self_serve FROM overline.workspaces WHERE token_hash=$1", hashCredential(key)).Scan(&access.Slug, &access.Name, &access.SelfServe)
+	if errors.Is(err, pgx.ErrNoRows) {
+		err = ErrUnknownWorkspace
+	}
+	return access, err
 }
