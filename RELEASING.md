@@ -1,6 +1,10 @@
 # Releasing Overline API
 
-The [workflow](.github/workflows/overline.yml) runs **API, database and agent** on each branch push and PR. No production secrets are required by checks. Only successful master pushes or manual Actions runs on master can release. Keep `OVERLINE_API_CD` unset until ready.
+Vercel builds `master` pushes and merges for production in `team-shady/cockblock-api`. Other branches get preview URLs. Keep `OVERLINE_API_CD` unset to avoid duplicate releases. GitHub Actions checks run independently and do not gate native builds. Native builds do not run migrations or move the scheduler. Configure a separate preview database and app origin before testing authenticated requests.
+
+## Alternative release through GitHub Actions
+
+Use these instructions only if switching away from native Git deployments. The [workflow](.github/workflows/overline.yml) runs **API, database and agent** on each branch push and PR. No production secrets are required by checks. Only successful master pushes or manual Actions runs on master can release. Keep `OVERLINE_API_CD` unset until ready.
 
 1. Use a separate Vercel project for this repository. Disable parallel automatic Git deployments. Follow [DEPLOY.md](DEPLOY.md) to configure PostgreSQL, the frontend origin and the scheduler. Verify the existing 001–008 baseline before turning on automated migrations.
 2. Restrict write access and protect master with the CI check. Restrict the GitHub `production` environment to master. If the organization plan lacks these controls, leave CD off. Review inherited permissions before storing any secrets.
