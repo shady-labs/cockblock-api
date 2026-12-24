@@ -11,7 +11,7 @@ import (
 // the same six allowlisted files from the repository root.
 var bundledInstaller string
 
-func installer() (string, error) {
+func Installer() (string, error) {
 	if bundledInstaller != "" {
 		return bundledInstaller, nil
 	}

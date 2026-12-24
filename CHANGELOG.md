@@ -4,6 +4,8 @@
 
 ### Changed
 
+- Use Go for builds, transactional Supabase releases, provisioning, deployment checks and tests. Remove the JavaScript server, package dependencies and local SQLite mode. Local development now requires PostgreSQL. Compose runs a single Go API and worker process.
+
 - Windows agents install as **Down Bad Agent**, an automatic Windows service that continues reporting after sign-out. It uses Local Service, a protected ProgramData folder and the Windows Application log. The Windows build collects native host metrics and private checks. Docker discovery continues on Linux and macOS.
 
 ### Go runtime

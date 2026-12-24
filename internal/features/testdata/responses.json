@@ -1,0 +1,392 @@
+[
+  {
+    "description": "",
+    "enabled": false,
+    "path": "/status/workspace",
+    "theme": "light",
+    "title": "workspace"
+  },
+  {
+    "items": []
+  },
+  {
+    "items": []
+  },
+  {
+    "items": []
+  },
+  {
+    "items": [],
+    "monitors": []
+  },
+  {
+    "error": "Use an HTTP or HTTPS URL without credentials or a fragment."
+  },
+  {
+    "checkedAt": null,
+    "createdAt": "timestamp",
+    "failureThreshold": 2,
+    "id": "$api",
+    "intervalSeconds": 60,
+    "name": "A",
+    "paused": false,
+    "published": true,
+    "slowMs": 500,
+    "status": "pending",
+    "target": "https://example.org/",
+    "timeoutSeconds": 8,
+    "type": "http"
+  },
+  {
+    "id": "$api"
+  },
+  {
+    "checkedAt": null,
+    "createdAt": "timestamp",
+    "failureThreshold": 2,
+    "id": "$api",
+    "intervalSeconds": 60,
+    "name": "A",
+    "paused": true,
+    "published": true,
+    "slowMs": 0,
+    "status": "paused",
+    "target": "https://example.org/",
+    "timeoutSeconds": 8,
+    "type": "http"
+  },
+  {
+    "error": "This monitor is paused."
+  },
+  {
+    "items": []
+  },
+  {
+    "items": [
+      {
+        "checkedAt": null,
+        "createdAt": "timestamp",
+        "failureThreshold": 2,
+        "id": "$api",
+        "intervalSeconds": 60,
+        "name": "A",
+        "paused": true,
+        "published": true,
+        "recentChecks": [],
+        "slowMs": 0,
+        "status": "paused",
+        "target": "https://example.org/",
+        "timeoutSeconds": 8,
+        "type": "http"
+      }
+    ]
+  },
+  {
+    "checkedAt": null,
+    "createdAt": "timestamp",
+    "failureThreshold": 2,
+    "id": "$api",
+    "intervalSeconds": 60,
+    "name": "A",
+    "paused": false,
+    "published": true,
+    "slowMs": 0,
+    "status": "pending",
+    "target": "https://example.org/health",
+    "timeoutSeconds": 8,
+    "type": "http"
+  },
+  {
+    "checkedAt": null,
+    "createdAt": "timestamp",
+    "failureThreshold": 2,
+    "heartbeatPath": "capability",
+    "id": "$beat",
+    "intervalSeconds": 60,
+    "name": "Backup",
+    "paused": false,
+    "published": false,
+    "slowMs": 500,
+    "status": "pending",
+    "target": null,
+    "timeoutSeconds": 8,
+    "type": "heartbeat"
+  },
+  {
+    "checkedAt": null,
+    "createdAt": "timestamp",
+    "failureThreshold": 2,
+    "id": "$tcp",
+    "intervalSeconds": 60,
+    "name": "Database",
+    "paused": false,
+    "published": false,
+    "slowMs": 500,
+    "status": "pending",
+    "target": "db.example.org:1234",
+    "timeoutSeconds": 8,
+    "type": "tcp"
+  },
+  {
+    "description": "",
+    "enabled": true,
+    "path": "/status/workspace",
+    "theme": "light",
+    "title": "Status"
+  },
+  {
+    "id": "$component",
+    "name": "Checkout",
+    "state": "operational"
+  },
+  {
+    "id": "$component",
+    "name": "Checkout",
+    "state": "maintenance"
+  },
+  {
+    "items": [
+      {
+        "id": "$component",
+        "name": "Checkout",
+        "state": "maintenance"
+      }
+    ],
+    "monitors": [
+      {
+        "id": "$api",
+        "name": "A",
+        "state": "pending"
+      }
+    ]
+  },
+  {
+    "error": "Choose one affected component."
+  },
+  {
+    "id": "$manual"
+  },
+  {
+    "id": "$linked"
+  },
+  {
+    "items": [
+      {
+        "automatic": false,
+        "component": "$component",
+        "id": "$manual",
+        "impact": "minor",
+        "monitor": null,
+        "opened": "timestamp",
+        "published": true,
+        "resolved": "timestamp",
+        "state": "resolved",
+        "title": "Checkout",
+        "updates": [
+          {
+            "message": "Fixed",
+            "state": "resolved",
+            "time": "timestamp"
+          },
+          {
+            "message": "Investigating",
+            "state": "investigating",
+            "time": "timestamp"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "items": [
+      {
+        "automatic": false,
+        "id": "$linked",
+        "impact": "major",
+        "monitor": "$api",
+        "opened": "timestamp",
+        "published": false,
+        "resolved": null,
+        "state": "monitoring",
+        "title": "API",
+        "updates": [
+          {
+            "message": "Watching",
+            "state": "monitoring",
+            "time": "timestamp"
+          }
+        ]
+      },
+      {
+        "automatic": false,
+        "component": "$component",
+        "id": "$manual",
+        "impact": "minor",
+        "monitor": null,
+        "opened": "timestamp",
+        "published": true,
+        "resolved": "timestamp",
+        "state": "resolved",
+        "title": "Checkout",
+        "updates": [
+          {
+            "message": "Fixed",
+            "state": "resolved",
+            "time": "timestamp"
+          },
+          {
+            "message": "Investigating",
+            "state": "investigating",
+            "time": "timestamp"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "items": [
+      {
+        "automatic": false,
+        "id": "$linked",
+        "impact": "major",
+        "monitor": "$api",
+        "opened": "timestamp",
+        "published": false,
+        "resolved": null,
+        "state": "monitoring",
+        "title": "API",
+        "updates": [
+          {
+            "message": "Watching",
+            "state": "monitoring",
+            "time": "timestamp"
+          }
+        ]
+      },
+      {
+        "automatic": false,
+        "id": "$manual",
+        "impact": "minor",
+        "monitor": null,
+        "opened": "timestamp",
+        "published": true,
+        "resolved": "timestamp",
+        "state": "resolved",
+        "title": "Checkout",
+        "updates": [
+          {
+            "message": "Fixed",
+            "state": "resolved",
+            "time": "timestamp"
+          },
+          {
+            "message": "Investigating",
+            "state": "investigating",
+            "time": "timestamp"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "created": "timestamp",
+    "enabled": true,
+    "event": "both",
+    "id": "$hook",
+    "monitor": "$api",
+    "name": "Test"
+  },
+  {
+    "items": [
+      {
+        "created": "timestamp",
+        "enabled": true,
+        "event": "both",
+        "id": "$hook",
+        "monitor": "$api",
+        "name": "Test"
+      }
+    ]
+  },
+  {
+    "error": "Resource not found."
+  },
+  {
+    "error": "Resource not found."
+  },
+  {
+    "deliveryId": "$delivery"
+  },
+  {
+    "error": "Wait five seconds between webhook tests."
+  },
+  {
+    "created": "timestamp",
+    "enabled": false,
+    "event": "both",
+    "id": "$hook",
+    "monitor": "$api",
+    "name": "Test"
+  },
+  {
+    "items": [
+      {
+        "attempts": 0,
+        "created": "timestamp",
+        "detail": null,
+        "event": "test",
+        "id": "$delivery",
+        "state": "queued",
+        "subscription": "$hook"
+      }
+    ]
+  },
+  {
+    "items": [
+      {
+        "automatic": false,
+        "id": "$linked",
+        "impact": "major",
+        "monitor": null,
+        "opened": "timestamp",
+        "published": false,
+        "resolved": null,
+        "state": "monitoring",
+        "title": "API",
+        "updates": [
+          {
+            "message": "Watching",
+            "state": "monitoring",
+            "time": "timestamp"
+          }
+        ]
+      },
+      {
+        "automatic": false,
+        "id": "$manual",
+        "impact": "minor",
+        "monitor": null,
+        "opened": "timestamp",
+        "published": true,
+        "resolved": "timestamp",
+        "state": "resolved",
+        "title": "Checkout",
+        "updates": [
+          {
+            "message": "Fixed",
+            "state": "resolved",
+            "time": "timestamp"
+          },
+          {
+            "message": "Investigating",
+            "state": "investigating",
+            "time": "timestamp"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "error": "Resource not found."
+  }
+]

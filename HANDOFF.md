@@ -4,17 +4,17 @@
 
 The Windows installer registers **Down Bad Agent** with Windows Service Control Manager. It uses automatic startup, Local Service, a service SID with read and execute access to a protected ProgramData folder, and the Application event log. It collects native host metrics and optional private checks. macOS still uses its per-user LaunchAgent, and Linux keeps the Docker `/install.sh` flow. All three use the same one-time enrollment and report endpoints. Go ingestion keeps the OS field and defaults older reports to Linux. See [agent installation and recovery](agent/README.md).
 
-Go 1.25.12 tests and vet passed on Windows, including native counter collection and cancellation of in-flight reports on service stop and shutdown. Linux amd64 and both desktop architectures built. The Linux installer passed shell syntax verification. All six Node tests passed in a test copy with LF migration files. The original Windows checkout converts those files to CRLF, which fails the frozen SQL checksum check. The Go race build needs a C compiler, which is missing on this host.
+Go 1.25.12 tests and vet passed on Windows, including native counter collection and cancellation of in-flight reports on service stop and shutdown. Linux amd64 and both desktop architectures built. The Linux installer passed shell syntax verification. Keep the SQL baseline and migrations in LF format as specified by .gitattributes. Race tests require a C compiler.
 
 The Windows x64 build enrolled against a loopback receiver, started through Service Control Manager and delivered a valid Windows host metrics report. The Application log recorded start and stop, and uninstall removed the test service, event source and configuration. Follow-up testing covers the credential ACL from a standard account and reports through sign-out and reboot. Both public Windows downloads from [agent-v1.1.0](https://github.com/shady-labs/cockblock-api/releases/tag/agent-v1.1.0) match the web installer's pins. macOS stays pinned to `agent-v1.0.0`.
 
-## Go API and worker release
+## Go-only backend
 
-The [migration guide](docs/go-migration.md) covers service ownership, test prerequisites and cutover. This branch replaces the hosted Express entry point with Go while preserving the existing database, domains, single Cron and agent contracts. Keep Node as a reference for parity, local SQLite, provisioning and the guarded migration runner. No new migration or account grant is required.
+Go 1.25 now runs the API, scheduler, migration gate, provisioning, smoke checks, deployment rehearsal and tests. The Windows service release is included. PostgreSQL with verified TLS is required locally. No automatic conversion of old SQLite data is provided. See [setup and directory tree](README.md) and [verification](docs/go-migration.md). Do not run local polling against the pilot.
 
-Node and Go matched 35 API checks in both cookie modes plus 39 feature cases. PostgreSQL fixtures exercised tenant isolation, quota races, transactions, leases, webhook retries and admin roles. Chrome virtual authenticators verified Node and Go registration and login across a cutover, including ML-DSA-44 and ES256. A real macOS agent reported to an isolated listener. Windows and Linux payloads were exercised with fixtures. Go vet, race suites, Node tests and Linux compilation passed.
+The server switched to Go in f731bc4. This cleanup changes the build tooling and removes the legacy runtime. It needs no SQL, secret, domain, scheduler, frontend or agent release. The production build must validate the frozen baseline, lock the existing ledger as overline_migrator, apply only new migrations and run the restricted role preflight. Keep the prior ready deployment from b18a970 available for rollback.
 
-The initial preview lost its Git metadata through .vercelignore. The build now disables VCS stamping. Verify the new Vercel preview using the deployment SHA. On merge confirm the production commit, guarded migrations and read-only runtime preflight. Check worker freshness beyond the 90-second window. The prior Node deployment at commit `0622116` is the rollback target. The local tests never use the pilot database.
+Local verification passed with Go vet and race tests in both modules, restricted TLS PostgreSQL, migration rollback and repeat runs, synthetic ES256 registration and login, 39 workspace cases, provisioning, enrollment, worker and webhook fixtures. Docker served the same installer checksum as the pilot. Both desktop architectures compiled for Windows and macOS. The read-only deployment check passed against the prior release. The new build goes live through the normal PR workflow. Check the preview, confirm the production SHA and verify worker health beyond 90 seconds after promotion. The full deployment rehearsal writes test data and is reserved for isolated environments.
 
 ## History, checks and rollout
 
@@ -23,7 +23,7 @@ The initial preview lost its Git metadata through .vercelignore. The build now d
 
 ## Native Git deployments
 
-Open a PR for each change. Verify local Node and agent tests, the preview validation log and the production migration check. Retain the prior deployment for rollback.
+Open a PR for each change. Verify the backend and agent Go tests, the preview validation log and the production migration check. Retain the prior deployment for rollback.
 
 Vercel builds merges into `master` for production in `team-shady/cockblock-api`. Other branches get preview URLs. Run the [local checks](CONTRIBUTING.md) before merging. Vercel builds do not run the full test suite. Native production builds run pending migrations. The existing scheduler stays in place. Configure a separate preview database and app origin before testing authenticated requests. Keep pilot credentials out of previews.
 
@@ -35,11 +35,11 @@ The existing Supabase database and the single 30-second Cron job are unchanged. 
 
 For a service regression restore its previous working team deployment. For a routing failure promote the last compatible combined deployment from the personal project's history after checking schema compatibility. Keep one scheduler. The router source is in [the web repository](https://github.com/shady-labs/cockblock/blob/master/deploy/pilot/config.json). To rebuild it, copy only that file to .vercel/output/config.json in an empty directory linked to the personal pilot, set .vercel/output/builds.json to `{"target":"production"}`, stage with `vercel deploy --prebuilt --prod --skip-domain`, test the candidate, then promote it. No router deployment is needed for normal releases.
 
-The [README directory tree](README.md#repository-structure) was checked against tracked paths. Update it when moving components. This documentation update requires no deployment.
+The [README directory tree](README.md#repository-structure) was checked against tracked paths. Update it when moving components.
 
 ## Supabase migration automation
 
-Backend master builds use Vercel's npm run build to check and apply pending migrations before the API publishes. Preview builds validate files only. See [release instructions](RELEASING.md#supabase-migrations-on-master).
+Backend master builds use the Go command in vercel.json to check and apply pending migrations before the API publishes. Preview builds validate files only. See [release instructions](RELEASING.md#supabase-migrations-on-master).
 
 The pilot already has 001–008. Start with 009 and never replay the baseline. The one-time setup transferred the 20 application tables and change_admin function to overline_migrator. Its credentials are scoped to the production API project, including server functions. Keep master access limited to trusted contributors. The runtime role remains separate. A transactional write probe rolled back cleanly and the runtime role cannot access overline_release.applied or insert admin grants.
 

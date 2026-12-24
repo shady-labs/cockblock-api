@@ -1,7 +1,7 @@
 version: 2
 updates:
-  - package-ecosystem: npm
-    directory: /
+  - package-ecosystem: gomod
+    directories: ["/", "/agent"]
     schedule:
       interval: monthly
     groups:

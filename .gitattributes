@@ -1,0 +1,6 @@
+supabase/migrations/*.sql text eol=lf
+supabase/baseline.sha256 text eol=lf
+agent/*.sh text eol=lf
+agent/*.go text eol=lf
+agent/Dockerfile text eol=lf
+agent/go.mod text eol=lf
