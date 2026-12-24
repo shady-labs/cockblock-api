@@ -1,4 +1,4 @@
-# Contributing to Overline API
+# Contributing to down bad API
 
 Create a short-lived branch from `master`. Use a fork if you lack write access. For larger changes, discuss the user problem in an issue first. Report vulnerabilities [privately](SECURITY.md).
 

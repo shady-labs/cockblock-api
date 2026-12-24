@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest an improvement to Overline
+about: Suggest an improvement to down bad
 ---
 
 ## What are you trying to do?

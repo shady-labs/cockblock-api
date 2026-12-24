@@ -127,7 +127,7 @@ func collect(prev, now counters, diskPath string) (sample, error) {
 func main() {
 	origin, err := url.Parse(os.Getenv("OVERLINE_URL"))
 	if err != nil || origin.Hostname() == "" || origin.User != nil || origin.RawQuery != "" || origin.Fragment != "" || (origin.Path != "" && origin.Path != "/") {
-		log.Fatal("Set OVERLINE_URL to the Overline HTTPS origin")
+		log.Fatal("Set OVERLINE_URL to the down bad HTTPS origin")
 	}
 	host := origin.Hostname()
 	local := host == "localhost" || host == "127.0.0.1" || host == "::1"
@@ -165,7 +165,7 @@ func main() {
 		if err != nil {
 			log.Print(err)
 		} else if !connected {
-			log.Print("Reporting to Overline")
+			log.Print("Reporting to down bad")
 		}
 		connected = err == nil
 		<-ticker.C

@@ -124,7 +124,7 @@ func requestBody(r *http.Request, limit int64) ([]byte, error) {
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
 	if r.Method != "GET" && r.Method != "HEAD" && r.Header.Get("Origin") != h.origin {
-		apihttp.DashboardJSON(w, 403, object{"error": "Open the Overline interface to make this request."})
+		apihttp.DashboardJSON(w, 403, object{"error": "Open the down bad interface to make this request."})
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)

@@ -69,9 +69,12 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 		return nil, err
 	}
 	receiverPath := "/internal/test-alert/" + receiver(secret)
+	radar := radarHandler(func(ctx context.Context) ([]radarItem, error) { return readRadar(ctx, store) })
 	routes := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.EscapedPath()
 		switch {
+		case path == "/v1/radar" && r.Method == "GET":
+			radar(w, r)
 		case strings.HasPrefix(path, "/app/") || path == "/admin" || strings.HasPrefix(path, "/admin/"):
 			browser.ServeHTTP(w, r)
 		case secret != "" && r.Method == "POST" && strings.HasPrefix(path, "/internal/"):

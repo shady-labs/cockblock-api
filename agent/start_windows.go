@@ -19,7 +19,7 @@ import (
 const (
 	binaryName         = "downbad-agent.exe"
 	serviceName        = "DownBadAgent"
-	serviceDisplayName = "Down Bad Agent"
+	serviceDisplayName = "down bad Agent"
 )
 
 func agentDir() (string, error) {
@@ -49,7 +49,7 @@ func createServiceDirectory(dir string, sid *windows.SID) error {
 func connectManager() (*mgr.Mgr, error) {
 	m, err := mgr.Connect()
 	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
-		return nil, errors.New("open PowerShell as Administrator to manage the Down Bad service")
+		return nil, errors.New("open PowerShell as Administrator to manage the down bad service")
 	}
 	return m, err
 }
@@ -60,7 +60,7 @@ func install(dir string, e enrollment) (err error) {
 	}
 	if base := os.Getenv("LOCALAPPDATA"); filepath.IsAbs(base) {
 		if _, err := os.Stat(filepath.Join(base, "DownBadAgent", "agent.json")); err == nil {
-			return errors.New("uninstall the Down Bad login agent from the original Windows account before installing the service")
+			return errors.New("uninstall the down bad login agent from the original Windows account before installing the service")
 		}
 	}
 	m, err := connectManager()
@@ -70,7 +70,7 @@ func install(dir string, e enrollment) (err error) {
 	defer m.Disconnect()
 	s, err := m.CreateService(serviceName, filepath.Join(dir, binaryName), mgr.Config{
 		DisplayName:      serviceDisplayName,
-		Description:      "Reports host resource usage and configured private checks to Down Bad. Starts at boot and runs when users sign out.",
+		Description:      "Reports host resource usage and configured private checks to down bad. Starts at boot and runs when users sign out.",
 		ServiceStartName: `NT AUTHORITY\LocalService`,
 		SidType:          windows.SERVICE_SID_TYPE_UNRESTRICTED,
 		StartType:        mgr.StartDisabled,
@@ -117,7 +117,7 @@ func install(dir string, e enrollment) (err error) {
 		return err
 	}
 	ready = true
-	fmt.Println("Installed the Down Bad Agent Windows service in", dir)
+	fmt.Println("Installed the down bad Agent Windows service in", dir)
 	if err = startService(s); err != nil {
 		return fmt.Errorf("installed, but the service could not start. Run start from the installed executable to retry: %w", err)
 	}
@@ -176,7 +176,7 @@ func startService(s *mgr.Service) error {
 	if err := waitService(s, svc.Running, svc.Stopped); err != nil {
 		return err
 	}
-	fmt.Println("Down Bad Agent is running and starts at boot. Check Infrastructure for the first report.")
+	fmt.Println("down bad Agent is running and starts at boot. Check Infrastructure for the first report.")
 	return nil
 }
 
@@ -190,10 +190,10 @@ func waitService(s *mgr.Service, want, fail svc.State) error {
 			return nil
 		}
 		if status.State == fail {
-			return errors.New("Down Bad Agent stopped during startup. Check the Windows Application log")
+			return errors.New("down bad Agent stopped during startup. Check the Windows Application log")
 		}
 	}
-	return errors.New("timed out waiting for Down Bad Agent. Check the Windows Application log")
+	return errors.New("timed out waiting for down bad Agent. Check the Windows Application log")
 }
 
 func uninstall(dir string) error {
@@ -258,16 +258,16 @@ func (s agentService) Execute(_ []string, requests <-chan svc.ChangeRequest, sta
 	defer events.Close()
 	c, err := loadConfig(s.dir)
 	if err != nil {
-		events.Error(3, "Down Bad Agent could not read its configuration. Check the installation folder and permissions.")
+		events.Error(3, "down bad Agent could not read its configuration. Check the installation folder and permissions.")
 		return false, uint32(windows.ERROR_INVALID_DATA)
 	}
 	return serve(requests, statuses, func(ctx context.Context) {
-		events.Info(1, "Down Bad Agent started. It reports host metrics and configured private checks every 30 seconds.")
-		defer events.Info(2, "Down Bad Agent stopped.")
+		events.Info(1, "down bad Agent started. It reports host metrics and configured private checks every 30 seconds.")
+		defer events.Info(2, "down bad Agent stopped.")
 		var lastWarning time.Time
 		run(ctx, s.dir, c, func(error) {
 			if time.Since(lastWarning) >= 5*time.Minute {
-				events.Warning(4, "Down Bad Agent could not collect or send a report. Check the machine and its connection to the dashboard.")
+				events.Warning(4, "down bad Agent could not collect or send a report. Check the machine and its connection to the dashboard.")
 				lastWarning = time.Now()
 			}
 		})

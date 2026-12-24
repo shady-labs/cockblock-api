@@ -82,7 +82,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case http.MethodGet:
 		switch path {
 		case "/":
-			apihttp.JSON(w, http.StatusOK, map[string]string{"service": "Overline", "api": "/v1", "health": "/health"})
+			apihttp.JSON(w, http.StatusOK, map[string]string{"service": "down bad", "api": "/v1", "health": "/health"})
 			return
 		case "/health":
 			h.health(w, r)

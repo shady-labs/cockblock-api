@@ -24,7 +24,7 @@ func install(dir string, e enrollment) error {
 	if err := writeInstall(dir, e); err != nil {
 		return errors.Join(err, os.RemoveAll(dir))
 	}
-	fmt.Println("Installed Down Bad in", dir)
+	fmt.Println("Installed down bad in", dir)
 	return start(dir)
 }
 
@@ -75,7 +75,7 @@ func start(dir string) error {
 	if err := cmd.Run(); err != nil {
 		return err
 	}
-	fmt.Println("Down Bad starts at login. Check Infrastructure for the first report.")
+	fmt.Println("down bad starts at login. Check Infrastructure for the first report.")
 	return nil
 }
 func stop(dir string) error {

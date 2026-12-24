@@ -6,7 +6,7 @@ install_overline() {
   : "${OVERLINE_URL:?Copy the command from Infrastructure}" "${OVERLINE_CODE:?Missing install code}"
   case "$OVERLINE_URL" in
     https://*|http://localhost:*|http://127.0.0.1:*|http://\[::1\]:*) ;;
-    *) echo 'Open Overline over HTTPS to install the agent.' >&2; exit 1 ;;
+    *) echo 'Open down bad over HTTPS to install the agent.' >&2; exit 1 ;;
   esac
   [ "$(uname -s)" = Linux ] || { echo 'Run this on your Linux server.' >&2; exit 1; }
   docker info >/dev/null || { echo 'Check Docker access and try again.' >&2; exit 1; }
@@ -59,7 +59,7 @@ SNAPSHOT
     sh "$HOME/.overline/snapshot"
   fi
   # BUILD_INPUTS
-  echo 'Building the Overline agent…'
+  echo 'Building the down bad agent…'
   image=$(docker build -q -t overline-agent:local "$build")
   token=$(printf 'Authorization: Bearer %s\n' "$OVERLINE_CODE" |
     curl -qfsS --max-time 30 -X POST -H @- "$OVERLINE_URL/v1/agent/claim") || {

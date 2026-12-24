@@ -1,8 +1,14 @@
-# Overline API handoff
+# down bad API handoff
+
+## Public radar
+
+The pilot now runs ten HTTPS monitors, including eight new two-minute checks. The direct GitHub API rejects the anonymous probe, so use GitHub Status API. The new third-party checks stay off the service status page. Radar publication is independent of the published flag. Pause, rename or remove an entry to stop radar sharing, or disable the pilot page for the entire feed. The cache lasts up to 25 seconds. Never return targets, raw errors, credentials, incident messages or other tenants.
+
+All ten checks reported live samples. Validated the aggregate query read-only, Go vet and race tests without database fixtures, shell syntax, desktop cross-builds and preview build. Deploy the API before web and check /v1/radar and /health. No migration. Keep legacy configuration names, domains, delivery headers and native service identifiers stable. Existing signed-in sessions and packaged desktop releases are unchanged.
 
 ## Native agents
 
-The Windows installer registers **Down Bad Agent** with Windows Service Control Manager. It uses automatic startup, Local Service, a service SID with read and execute access to a protected ProgramData folder, and the Application event log. It collects native host metrics and optional private checks. macOS still uses its per-user LaunchAgent, and Linux keeps the Docker `/install.sh` flow. All three use the same one-time enrollment and report endpoints. Go ingestion keeps the OS field and defaults older reports to Linux. See [agent installation and recovery](agent/README.md).
+The Windows installer registers **down bad Agent** with Windows Service Control Manager. It uses automatic startup, Local Service, a service SID with read and execute access to a protected ProgramData folder, and the Application event log. It collects native host metrics and optional private checks. macOS still uses its per-user LaunchAgent, and Linux keeps the Docker `/install.sh` flow. All three use the same one-time enrollment and report endpoints. Go ingestion keeps the OS field and defaults older reports to Linux. See [agent installation and recovery](agent/README.md).
 
 Go 1.25.12 tests and vet passed on Windows, including native counter collection and cancellation of in-flight reports on service stop and shutdown. Linux amd64 and both desktop architectures built. The Linux installer passed shell syntax verification. Keep the SQL baseline and migrations in LF format as specified by .gitattributes. Race tests require a C compiler.
 
