@@ -221,7 +221,14 @@ function openWorkspace(slug) {
       monitors: db.get('SELECT count(*) AS n FROM monitors').n,
       subscriptions: db.get('SELECT count(*) AS n FROM subscriptions').n
     }),
-    listMonitors: () => db.all('SELECT * FROM monitors ORDER BY created,id'),
+    listMonitors(limit) {
+      if (limit === undefined) return db.all('SELECT * FROM monitors ORDER BY created,id');
+      return db.all(
+        "SELECT m.*, (SELECT json_group_array(json_object('time',time,'state',state,'latency',latency)) FROM (" +
+        ' SELECT time,state,latency FROM checks WHERE monitor=m.id ORDER BY time DESC LIMIT ?' +
+        ')) AS recentChecks FROM monitors m ORDER BY m.created,m.id', limit
+      ).map(row => ({ ...row, recentChecks: JSON.parse(row.recentChecks) }));
+    },
     dueMonitors: (now, limit) => db.all('SELECT * FROM monitors WHERE paused=0 AND due<=? ORDER BY due LIMIT ?', now, limit),
     addMonitor(input, id) {
       const now = Date.now();

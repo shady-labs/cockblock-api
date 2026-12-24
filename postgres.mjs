@@ -231,7 +231,15 @@ export function createPostgresStorage(db) {
         'SELECT (SELECT count(*)::integer FROM overline.monitors WHERE workspace=$1) AS monitors,' +
         ' (SELECT count(*)::integer FROM overline.subscriptions WHERE workspace=$1) AS subscriptions'
       ),
-      listMonitors: () => all('SELECT * FROM overline.monitors WHERE workspace=$1 ORDER BY created,id'),
+      listMonitors(limit) {
+        if (limit === undefined) return all('SELECT * FROM overline.monitors WHERE workspace=$1 ORDER BY created,id');
+        return all(
+          'SELECT m.*,h."recentChecks" FROM overline.monitors m CROSS JOIN LATERAL (' +
+          ' SELECT COALESCE(json_agg(c ORDER BY c.time DESC),\'[]\'::json) AS "recentChecks" FROM (' +
+          ' SELECT time,state,latency FROM overline.checks WHERE workspace=m.workspace AND monitor=m.id ORDER BY time DESC LIMIT $2' +
+          ' ) c) h WHERE m.workspace=$1 ORDER BY m.created,m.id', limit
+        );
+      },
       dueMonitors: (now, limit, active = []) => all(
         'WITH ready AS (SELECT id FROM overline.monitors WHERE workspace=$1 AND NOT paused AND due<=$2' +
         ' AND (lease_until IS NULL OR lease_until<=$2) AND NOT (id=ANY($6::text[])) ORDER BY due,id LIMIT $3 FOR UPDATE SKIP LOCKED)' +

@@ -135,6 +135,14 @@ async function exerciseLifecycle(t, storage) {
   assert.equal((await request('/status/alpine/data')).incidents[0].state, 'resolved');
   assert.equal((await request('/v1/deliveries', { key: alpine })).items.filter(item => item.state === 'delivered').length, 3);
   assert.equal((await request('/health')).worker, 'online');
+  const withHistory = await request('/v1/monitors?recentChecks=2', { key: alpine });
+  const activeMonitor = withHistory.items.find(item => item.id === monitor.id);
+  assert.deepEqual(activeMonitor.recentChecks.map(item => [item.state, item.latency]), [['operational', 43], ['down', null]]);
+  assert.ok(activeMonitor.recentChecks[0].time >= activeMonitor.recentChecks[1].time);
+  assert.ok(!Object.hasOwn((await request('/v1/monitors', { key: alpine })).items[0], 'recentChecks'));
+  assert.deepEqual((await request('/v1/monitors?recentChecks=2', { key: harbor })).items, []);
+  await request('/v1/monitors?recentChecks=31', { key: alpine, status: 400 });
+  assert.match(await request('/status/alpine'), /<meter class="uptime-meter"/);
 
   const db = workspace('alpine');
   assert.equal((await db.monitor(monitor.id)).state, 'operational');
@@ -172,7 +180,7 @@ async function exerciseLifecycle(t, storage) {
   const page = await request('/status/harbor');
   assert.match(page, /Maintenance in progress/);
   assert.match(page, /Affected component · Dashboard/);
-  assert.doesNotMatch(page, /No check history|Internal note/);
+  assert.doesNotMatch(page, /No check history|Internal note|<meter /);
   await request('/v1/incidents/' + incident.id + '/updates', {
     method: 'POST', key: harbor, status: 204, body: { state: 'resolved', message: 'Maintenance complete.' }
   });

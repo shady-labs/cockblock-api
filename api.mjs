@@ -77,7 +77,8 @@ function monitorJson(row) {
   return {
     id: row.id, name: row.name, type: row.kind, target: row.target, status: row.paused ? 'paused' : row.state,
     intervalSeconds: row.period, timeoutSeconds: row.timeout, slowMs: row.slow, failureThreshold: row.threshold,
-    published: Boolean(row.published), paused: Boolean(row.paused), checkedAt: row.checked, createdAt: row.created
+    published: Boolean(row.published), paused: Boolean(row.paused), checkedAt: row.checked, createdAt: row.created,
+    ...(row.recentChecks ? { recentChecks: row.recentChecks } : {})
   };
 }
 
@@ -163,7 +164,11 @@ export function createRequestHandler(storage = sqliteStorage(), { accountWorkspa
     const db = workspace(tenant.slug);
 
     if (path === '/v1/workspace' && method === 'GET') return send(res, 200, tenant);
-    if (path === '/v1/monitors' && method === 'GET') return send(res, 200, { items: (await db.listMonitors()).map(monitorJson) });
+    if (path === '/v1/monitors' && method === 'GET') {
+      const requested = url.searchParams.get('recentChecks');
+      const limit = requested === null ? undefined : integer(Number(requested), 'recentChecks', 1, 30);
+      return send(res, 200, { items: (await db.listMonitors(limit)).map(monitorJson) });
+    }
     if (path === '/v1/monitors' && method === 'POST') {
       const input = checkInputs(await json(req), {}, tenant.selfServe);
       if ((await db.counts()).monitors >= 100) throw new ApiError(409, 'This workspace has reached 100 monitors.');
