@@ -15,3 +15,9 @@ This is [shady-labs/cockblock-api](https://github.com/shady-labs/cockblock-api),
 - This master branch was filtered from the combined repo by path. Earlier commit IDs changed. The personal repository retains its original history. Start new branches here and update this file before every push.
 - Local tests passed in both repos. Chrome with a disposable database and a virtual passkey verified the two servers together, including sign-in, role changes, workspace visits, demo navigation, the landing page and public status visibility. Both Actions workflows passed Actionlint. Check the [Actions runs](https://github.com/shady-labs/cockblock-api/actions) for hosted CI results.
 - No hosted cutover was made in this split. The live pilot remains the combined build from 2b26605. Production release automation stays off until project settings, access restrictions and credentials are configured. Review the organization's default admin membership before adding deployment credentials.
+
+## First GitHub verification
+
+The [initial push run](https://github.com/shady-labs/cockblock-api/actions/runs/51629585045) returned `startup_failure` with zero runner jobs. GitHub-generated Dependabot runs failed at startup in both repositories too. There were no check annotations or job logs from the API. Check the latest run summary and organization Actions settings before enabling production releases. The cause is unconfirmed.
+
+Verified both private GitHub repos by cloning master into separate local folders. Each history contained 15 filtered commits plus the split commit. Clean installs passed five web and five API tests, JavaScript syntax checks, the browser asset build, agent shell syntax, Go vet, race tests and Linux compilation. The pilot and personal GitHub repository were unchanged.
