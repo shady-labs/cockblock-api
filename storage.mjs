@@ -73,6 +73,9 @@ export function catalog() {
         return true;
       });
     },
+    claimServer: (code, key, since) => db.run(
+      'UPDATE servers SET token_hash=? WHERE token_hash=? AND created>=?', keyHash(key), keyHash(code), since
+    ).changes === 1,
     removeServer: (slug, id) => db.run('DELETE FROM servers WHERE workspace=? AND id=?', slug, id).changes > 0,
     report(token, append) {
       return db.transaction(() => {

@@ -2,7 +2,11 @@ data/
 .env
 .env.*
 overline.env
-agent/
+agent/*
+!agent/main.go
+!agent/go.mod
+!agent/Dockerfile
+!agent/install.sh
 supabase/.temp/
 node_modules/
 .vercel/

@@ -1,6 +1,14 @@
 # Overline Agent for Linux
 
-In **Infrastructure → Add server**, name the server and create a token. Save the configuration on that Linux host as `overline.env` in a private directory. Set permissions to 600. Each token can send reports for one server. To revoke it and erase the history, remove the server in Overline. Register again if you lose the token.
+## One-command installation
+
+Open **Infrastructure → Add server**, enter a name, choose **Get install command**, then **Copy command**. Run it on the Linux host with curl and Docker access. The code is private, valid for 15 minutes and consumed once. The installer builds the image from embedded source, claims a reporting token and starts the container. If a code expires or is lost, remove the waiting server and register again.
+
+The installer measures the filesystem containing `~/.overline-disk`. Check `docker logs overline-agent` for the first report. The container restarts unless stopped. Docker administrators can inspect its environment. Removing the server from the dashboard revokes its token.
+
+## Manual installation from source
+
+For manual setup, use the workspace API to POST a name to `/v1/servers` without the install flag. Save the returned token as `OVERLINE_TOKEN` and the dashboard origin as `OVERLINE_URL` on that Linux host in a private file called `overline.env`. Set permissions to 600. Each token can send reports for one server. To revoke it and erase the history, remove the server in Overline. Register again if you lose the token.
 
 Set `OVERLINE_URL` to the reachable HTTPS origin of your deployment. HTTP is supported on loopback for local testing only. The URL copied from a localhost dashboard points to the machine running the agent. The agent opens outbound connections and requires no inbound port.
 

@@ -8,6 +8,14 @@ import { runtimeStorage, sqliteStorage } from './runtime-storage.mjs';
 import { endpoint, tcpTarget } from './network.mjs';
 import { statusHtml } from './status.mjs';
 
+// Serve only the three build inputs, with no repository credentials or host config.
+const installer = readFileSync(new URL('./agent/install.sh', import.meta.url), 'utf8')
+  .replace('# BUILD_INPUTS', () => [
+    ['Dockerfile', readFileSync(new URL('./agent/Dockerfile', import.meta.url), 'utf8')],
+    ['go.mod', readFileSync(new URL('./agent/go.mod', import.meta.url), 'utf8')],
+    ['main.go', readFileSync(new URL('./agent/main.go', import.meta.url), 'utf8')]
+  ].map(([name, source]) => `cat > "$build/${name}" <<'OVERLINE_EOF'\n${source}\nOVERLINE_EOF`).join('\n'));
+
 const logo = readFileSync(new URL('./overline.svg', import.meta.url));
 const stylesheet = readFileSync(new URL('./status.css', import.meta.url));
 const historyScript = readFileSync(new URL('./status-history.js', import.meta.url));
@@ -189,6 +197,18 @@ export function createRequestHandler(storage = sqliteStorage(), { accountWorkspa
       return send(res, 204);
     }
 
+    if (!accountWorkspace && method === 'GET' && path === '/install.sh') {
+      return send(res, 200, installer, 'text/plain; charset=utf-8');
+    }
+    if (!accountWorkspace && method === 'POST' && path === '/v1/agent/claim') {
+      const code = /^Bearer (ovi_[A-Za-z0-9_-]{43})$/.exec(req.headers.authorization ?? '')?.[1];
+      const token = 'ova_' + randomBytes(32).toString('base64url');
+      if (!code || !await registry.claimServer(code, token, Date.now() - 15 * 60_000)) {
+        throw new ApiError(401, 'Invalid, expired or already used install code.');
+      }
+      return send(res, 200, token, 'text/plain; charset=utf-8');
+    }
+
     if (!accountWorkspace && path === '/v1/agent/report' && method === 'POST') {
       const key = /^Bearer (ova_[A-Za-z0-9_-]{43})$/.exec(req.headers.authorization ?? '')?.[1];
       if (!key) throw new ApiError(401, 'Invalid agent token.');
@@ -214,11 +234,13 @@ export function createRequestHandler(storage = sqliteStorage(), { accountWorkspa
       return send(res, 200, { items: servers.map(server => ({ ...server, state: serverState(server.history, now) })) });
     }
     if (path === '/v1/servers' && method === 'POST') {
-      const name = text((await json(req)).name, 'name', 64);
+      const input = await json(req);
+      const name = text(input.name, 'name', 64);
       const id = randomUUID();
-      const key = 'ova_' + randomBytes(32).toString('base64url');
+      const install = input.install === true;
+      const key = (install ? 'ovi_' : 'ova_') + randomBytes(32).toString('base64url');
       if (!await registry.addServer(tenant.slug, id, name, key)) throw new ApiError(409, 'This workspace has reached 20 servers.');
-      return send(res, 201, { id, name, token: key });
+      return send(res, 201, install ? { id, name, code: key } : { id, name, token: key });
     }
     match = /^\/v1\/servers\/([a-f0-9-]+)$/.exec(path);
     if (match && method === 'DELETE') {

@@ -71,6 +71,8 @@ export function createPostgresStorage(db) {
         [slug, id, name, hash(key), Date.now()]);
       return true;
     }),
+    claimServer: (code, key, since) => changed(db,
+      'UPDATE overline.servers SET token_hash=$1 WHERE token_hash=$2 AND created>=$3', hash(key), hash(code), since),
     removeServer: (slug, id) => changed(db, 'DELETE FROM overline.servers WHERE workspace=$1 AND id=$2', slug, id),
     report: (key, append) => db.transaction(async client => {
       const row = await one(client, 'SELECT history FROM overline.servers WHERE token_hash=$1 FOR UPDATE', hash(key));

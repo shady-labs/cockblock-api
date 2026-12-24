@@ -83,6 +83,24 @@ async function exerciseLifecycle(t, storage) {
   const metrics = { cpu: 40, memory: 200, memoryUsed: 100, disk: 1000, diskUsed: 200,
     kernel: '6.8', arch: 'amd64', cores: 4, uptime: 400, rx: 120, tx: 80 };
   const report = (body, status, key = register.token) => request('/v1/agent/report', { method: 'POST', key, body, status });
+  const installer = await request('/install.sh');
+  assert.ok(installer.includes(readFileSync('agent/main.go', 'utf8')));
+  assert.ok(!installer.includes(register.token));
+  const pending = await request(serverPath, { method: 'POST', key: alpine, body: { name: 'Worker', install: true }, status: 201 });
+  assert.match(pending.code, /^ovi_[A-Za-z0-9_-]{43}$/);
+  assert.equal(pending.token, undefined);
+  await report(metrics, 401, pending.code);
+  const claim = '/v1/agent/claim';
+  await request(claim, { method: 'POST', key: register.token, status: 401 });
+  assert.equal(await registry.claimServer(pending.code, 'unused', Date.now() + 1000), false);
+  const responses = await Promise.all([1, 2].map(() => fetch(base + claim, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + pending.code }
+  })));
+  assert.deepEqual(responses.map(r => r.status).sort(), [200, 401]);
+  const key = await responses.find(r => r.ok).text();
+  await report(metrics, 204, key);
+  await request(serverPath + '/' + pending.id, { method: 'DELETE', key: alpine, status: 204 });
+  await report(metrics, 401, key);
   await report(metrics, 401, alpine);
   await report({ ...metrics, diskUsed: 2000 }, 400);
   await report(metrics, 204);
