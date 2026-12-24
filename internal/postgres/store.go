@@ -68,6 +68,37 @@ func poolConfig(connectionURL, ca string) (*pgxpool.Config, error) {
 func (s *Store) Close() { s.pool.Close() }
 
 func (s *Store) ReadWorkspace(ctx context.Context, key string, read func(monitorapi.WorkspaceReader) error) error {
+	return s.readScoped(ctx, read, "SELECT slug FROM overline.workspaces WHERE token_hash=$1", hashCredential(key))
+}
+
+func (s *Store) ReadDashboard(ctx context.Context, token string, now int64, read func(monitorapi.WorkspaceReader) error) error {
+	return s.readScoped(ctx, read, `
+		SELECT s.workspace FROM overline.app_sessions s
+		JOIN overline.app_users u ON u.id=s.user_id AND NOT u.suspended
+		JOIN overline.workspaces w ON w.slug=s.workspace
+		WHERE s.token_hash=$1 AND s.expires>$2`, hashCredential(token), now)
+}
+
+func hashCredential(token string) string {
+	digest := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(digest[:])
+}
+
+func (s *Store) readScoped(ctx context.Context, read func(monitorapi.WorkspaceReader) error, query string, args ...any) error {
+	return s.snapshot(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		var workspace string
+		err := tx.QueryRow(ctx, query, args...).Scan(&workspace)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return monitorapi.ErrUnauthorized
+		}
+		if err != nil {
+			return err
+		}
+		return read(reader{ctx: ctx, tx: tx, workspace: workspace})
+	})
+}
+
+func (s *Store) snapshot(ctx context.Context, read func(context.Context, pgx.Tx) error) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	tx, err := s.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
@@ -79,17 +110,7 @@ func (s *Store) ReadWorkspace(ctx context.Context, key string, read func(monitor
 		defer end()
 		_ = tx.Rollback(rollback)
 	}()
-
-	digest := sha256.Sum256([]byte(key))
-	var workspace string
-	err = tx.QueryRow(ctx, "SELECT slug FROM overline.workspaces WHERE token_hash=$1", hex.EncodeToString(digest[:])).Scan(&workspace)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return monitorapi.ErrUnauthorized
-	}
-	if err != nil {
-		return err
-	}
-	if err := read(reader{ctx: ctx, tx: tx, workspace: workspace}); err != nil {
+	if err := read(ctx, tx); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)

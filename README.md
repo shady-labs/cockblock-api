@@ -4,7 +4,16 @@ Overline’s API, background worker, Supabase migrations and [Linux agent](agent
 
 ## Go migration
 
-The Go branch contains monitor reads and a tested outbox dispatcher. See [the migration notes](docs/go-migration.md) for the order of API and worker ports and the compatibility checks that keep the frontend, agent, and integrations working. See [the changelog](CHANGELOG.md) for changes in progress.
+The branch implements API readiness, public status feeds, heartbeat ingestion, dashboard session discovery, monitor reads with bearer or session credentials, and a tested PostgreSQL outbox dispatcher. Start with [Lakshay’s takeover checklist](HANDOFF.md#lakshay--go-takeover) and [the compatibility guide](docs/go-migration.md). [CHANGELOG.md](CHANGELOG.md) tracks changes.
+
+Run the Go comparison server with Go 1.25 and a disposable PostgreSQL database with migrations 001–008 applied. Set `OVERLINE_DATABASE_URL` and `OVERLINE_DATABASE_CA` as for Node, and set `OVERLINE_APP_ORIGIN` to match the reference API when testing session cookies.
+
+```sh
+go build -o /tmp/cockblock-api-go ./cmd/api-go
+/tmp/cockblock-api-go
+```
+
+Go listens on `127.0.0.1:4390` by default. Node remains the full application on port 4388. To compare both implementations, set `OVERLINE_GO_TEST_DATABASE_URL` to a migrated loopback database named `cockblock_go_test…` and run `node scripts/verify-go-contract.mjs /tmp/cockblock-api-go`. The harness creates and removes disposable fixtures. Set `OVERLINE_APP_ORIGIN` to an HTTPS origin and `OVERLINE_TICK_SECRET` to a local test marker to exercise the production cookie name and scheduled readiness window.
 
 ## Run locally
 
@@ -25,6 +34,9 @@ For the full stack follow [database setup](DEPLOY.md). Copy `.env.example` to `.
 
 ```text
 cockblock-api/
+├── cmd/api-go/                   # Go comparison server
+├── internal/                     # Go API contracts, PostgreSQL and outbox
+├── docs/go-migration.md          # Parity checks and cutover guide
 ├── src/
 │   ├── index.mjs                    # Vercel API and protected scheduler endpoint
 │   ├── modules/                     # Feature routes and services

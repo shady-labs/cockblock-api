@@ -44,6 +44,32 @@ type Store interface {
 	ReadWorkspace(ctx context.Context, key string, read func(WorkspaceReader) error) error
 }
 
+type DashboardStore interface {
+	DashboardSession(ctx context.Context, token string, now int64) (*Session, error)
+	ReadDashboard(ctx context.Context, token string, now int64, read func(WorkspaceReader) error) error
+}
+
+type Session struct {
+	User       SessionUser      `json:"user"`
+	Admin      bool             `json:"admin"`
+	Workspace  SessionWorkspace `json:"workspace"`
+	Workspaces []WorkspaceLink  `json:"workspaces"`
+}
+
+type SessionUser struct {
+	Name string `json:"name"`
+}
+
+type WorkspaceLink struct {
+	Slug string `json:"slug"`
+	Name string `json:"name"`
+}
+
+type SessionWorkspace struct {
+	WorkspaceLink
+	Pilot bool `json:"pilot"`
+}
+
 type WorkspaceReader interface {
 	List(ctx context.Context, recent int) ([]Monitor, error)
 	Get(ctx context.Context, id string) (Monitor, error)
