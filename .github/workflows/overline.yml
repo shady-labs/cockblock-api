@@ -31,6 +31,12 @@ jobs:
         run: |
           git ls-files -z '*.js' '*.mjs' | xargs -0 -n1 node --check
           npm test
+      - name: Verify Go API migration slice
+        run: |
+          test -z "$(gofmt -l cmd/api-go internal)"
+          go vet ./...
+          go test -race ./...
+          CGO_ENABLED=0 go build -o "$RUNNER_TEMP/cockblock-api-go" ./cmd/api-go
       - name: Verify Linux agent and installer
         working-directory: agent
         run: |

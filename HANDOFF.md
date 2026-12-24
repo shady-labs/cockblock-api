@@ -1,10 +1,12 @@
 # Overline API handoff
 
-## Shipping changes
+## Go migration branch
 
-Follow the [pull request workflow](README.md#pull-request-workflow) for every change, including docs. Branch from current `master`, update this handoff before each push and open a PR targeting `master`. Direct pushes, force pushes and deletion of `master` are blocked even for admins. No reviewer approval is required. Run local checks and inspect the Vercel preview before merging.
-
-Check that preview logs show validation only. After merge, verify the production migration log and /health for the API and worker. Confirm the live deployment matches the merge commit. GitHub deletes eligible same-repository source branches automatically. After merge, switch to `master`, pull with `--ff-only` and prune stale remote references with `git fetch --prune`.
+- Added a Go implementation of the three workspace-key monitor reads, with a scoped read-only PostgreSQL snapshot and verified TLS. The existing Node app still owns deployment, writes, passkeys, admin, agent endpoints, and the worker.
+- The Go race tests, Go vet, Linux agent race tests, and six Node tests passed. The local PostgreSQL contract harness matched 13 requests, including tenant isolation, errors, recent checks, and history cursor behavior.
+- Ported the Go outbox dispatcher and PostgreSQL lease repository. Verified concurrent claims, expired lease recovery, fenced completions, and retry IDs with an injected sender. The Go command starts no scheduler.
+- Next in Go are health and public status reads, followed by session-scoped workspace routes. The [compatibility map](docs/go-migration.md#migration-order-with-stable-consumers) records the contracts for the frontend, agent, and scheduler.
+- This branch adds no migrations and leaves Vercel runtime configuration in place. See [the migration notes](docs/go-migration.md) for the event-driven write-side design, compatibility gates, and production cutover.
 
 This is [shady-labs/cockblock-api](https://github.com/shady-labs/cockblock-api), the public backend repository. The [web repository](https://github.com/shady-labs/cockblock) renders the site, dashboard and public status HTML. See the [repository tree](README.md#repository-structure) and [deployment guide](DEPLOY.md).
 
@@ -17,7 +19,7 @@ This is [shady-labs/cockblock-api](https://github.com/shady-labs/cockblock-api),
 
 ## History, checks and rollout
 
-- This master branch was filtered from the combined repo by path. Earlier commit IDs changed. The personal repository retains its original history. Start new branches here and update this file before every push.
+- This master branch was filtered from the combined repo by path. Earlier commit IDs changed. The personal repository retains its original history. Start new branches here. Update the root README, HANDOFF, and CHANGELOG for each change set.
 - Local tests passed in both repos. Chrome with a disposable database and a virtual passkey verified the two servers together, including sign-in, role changes, workspace visits, demo navigation, the landing page and public status visibility. Both Actions workflows passed Actionlint. Check the [Actions runs](https://github.com/shady-labs/cockblock-api/actions) for hosted CI results.
 
 ## First GitHub verification
