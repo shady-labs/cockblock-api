@@ -54,7 +54,7 @@ function authenticator(origin) {
 
 test('passkeys create isolated workspaces and let an owner manage monitors, alerts, and status', async t => {
   const engine = new PGlite();
-  for (const file of ['001_overline.sql', '002_self_service.sql']) {
+  for (const file of ['001_overline.sql', '002_self_service.sql', '003_status_page_components.sql']) {
     await engine.exec(readFileSync(new URL('./supabase/migrations/' + file, import.meta.url), 'utf8'));
   }
   const wrap = target => ({
@@ -114,6 +114,20 @@ test('passkeys create isolated workspaces and let an owner manage monitors, aler
   const aSession = (await request('/app/auth/session', { cookie: alice.session })).result;
   const bSession = (await request('/app/auth/session', { cookie: bob.session })).result;
   assert.notEqual(aSession.workspace.slug, bSession.workspace.slug);
+
+  const componentPath = '/app/api/status-page/components';
+  const { result: component } = await request(componentPath, {
+    cookie: bob.session, status: 201, body: { name: 'Billing' }
+  });
+  assert.deepEqual((await request(componentPath, { cookie: alice.session })).result.items, []);
+  await request('/app/api/incidents', { cookie: bob.session, status: 201, body: {
+    title: 'Billing outage', impact: 'major', state: 'investigating', message: 'We are investigating.',
+    componentId: component.id, published: true
+  } });
+  await request('/app/api/status-page', { cookie: bob.session, method: 'PATCH', body: { enabled: true } });
+  const bobStatus = (await request('/status/' + bSession.workspace.slug + '/data')).result;
+  assert.equal(bobStatus.components[0].name, 'Billing');
+  assert.equal(bobStatus.incidents[0].componentId, component.id);
 
   const monitor = (await request('/app/api/monitors', {
     cookie: alice.session, status: 201,

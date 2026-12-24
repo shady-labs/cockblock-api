@@ -142,6 +142,55 @@ async function exerciseLifecycle(t, storage) {
   const replacementKey = await registry.rotate('alpine');
   await request('/v1/workspace', { key: alpine, status: 401 });
   assert.equal((await request('/v1/workspace', { key: replacementKey })).slug, 'alpine');
+
+  const componentsPath = '/v1/status-page/components';
+  const component = await request(componentsPath, {
+    method: 'POST', key: harbor, status: 201, body: { name: 'Dashboard' }
+  });
+  assert.equal(component.state, 'operational');
+  assert.deepEqual(await request(componentsPath, { key: harbor }), { items: [component], monitors: [] });
+  await request(componentsPath + '/' + component.id, {
+    method: 'PATCH', key: replacementKey, status: 404, body: { state: 'down' }
+  });
+  const incidentBody = {
+    title: 'Dashboard maintenance', impact: 'maintenance', state: 'investigating',
+    message: 'Maintenance has started.', componentId: component.id, published: true
+  };
+  await request('/v1/incidents', { method: 'POST', key: replacementKey, body: incidentBody, status: 400 });
+  const incident = await request('/v1/incidents', { method: 'POST', key: harbor, body: incidentBody, status: 201 });
+  await request('/v1/incidents', { method: 'POST', key: harbor, status: 201, body: {
+    ...incidentBody, componentId: null, title: 'Internal note', published: false
+  } });
+  assert.deepEqual((await request('/v1/incidents?published=true', { key: harbor })).items.map(item => item.id), [incident.id]);
+  await request('/status/harbor/data', { status: 404 });
+  await request('/v1/status-page', { method: 'PATCH', key: harbor, body: { enabled: true } });
+  await request(componentsPath + '/' + component.id, { method: 'PATCH', key: harbor, body: { state: 'maintenance' } });
+  const standalone = await request('/status/harbor/data');
+  assert.deepEqual(standalone.components, [{ ...component, state: 'maintenance', uptime: null, source: 'manual' }]);
+  assert.equal(standalone.incidents.length, 1);
+  assert.equal(standalone.incidents[0].componentId, component.id);
+  const page = await request('/status/harbor');
+  assert.match(page, /Maintenance in progress/);
+  assert.match(page, /Affected component · Dashboard/);
+  assert.doesNotMatch(page, /No check history|Internal note/);
+  await request('/v1/incidents/' + incident.id + '/updates', {
+    method: 'POST', key: harbor, status: 204, body: { state: 'resolved', message: 'Maintenance complete.' }
+  });
+  await request(componentsPath + '/' + component.id, { method: 'DELETE', key: harbor, status: 204 });
+  const history = await request('/status/harbor/data');
+  assert.equal(history.components.length, 0);
+  assert.equal(history.incidents[0].state, 'resolved');
+  assert.equal(history.incidents[0].updates[0].message, 'Maintenance complete.');
+  assert.equal(history.incidents[0].componentId, undefined);
+  assert.equal((await request('/v1/monitors', { key: harbor })).items.length, 0);
+
+  const manual = await request(componentsPath, {
+    method: 'POST', key: replacementKey, status: 201, body: { name: 'Support portal' }
+  });
+  const mixed = await request('/status/alpine/data');
+  assert.deepEqual(mixed.components.map(item => item.id), [monitor.id, manual.id]);
+  assert.equal(mixed.incidents[0].id, outage.incident);
+  assert.equal(mixed.incidents[0].componentId, monitor.id);
 }
 
 test('SQLite workspace, check, alert, and status lifecycle', t => exerciseLifecycle(t, sqliteStorage()));
@@ -160,6 +209,7 @@ test('PostgreSQL workspace, check, alert, status, and worker lease lifecycle', a
   await db.exec(migration);
   await db.exec(migration);
   await db.exec(readFileSync(new URL('./supabase/migrations/002_self_service.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('./supabase/migrations/003_status_page_components.sql', import.meta.url), 'utf8'));
   const wrap = client => ({
     async query(sql, parameters) {
       const result = await client.query(sql, parameters);

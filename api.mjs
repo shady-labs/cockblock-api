@@ -10,6 +10,7 @@ import { statusHtml } from './status.mjs';
 
 const stylesheet = readFileSync(new URL('./status.css', import.meta.url));
 const states = ['investigating', 'identified', 'monitoring', 'resolved'];
+const componentStates = ['operational', 'degraded', 'down', 'maintenance'];
 const scheduledPilot = Boolean(process.env.OVERLINE_TICK_SECRET);
 
 class ApiError extends Error {
@@ -243,11 +244,15 @@ export function createRequestHandler(storage = sqliteStorage(), { accountWorkspa
       }
     }
 
-    if (path === '/v1/incidents' && method === 'GET') return send(res, 200, { items: await db.incidentList() });
+    if (path === '/v1/incidents' && method === 'GET') {
+      return send(res, 200, { items: await db.incidentList(url.searchParams.get('published') === 'true') });
+    }
     if (path === '/v1/incidents' && method === 'POST') {
       const body = await json(req);
+      const component = body.componentId == null ? null : text(body.componentId, 'componentId', 36);
+      if (component && body.monitorId != null) throw bad('Choose one affected component.');
       const id = await db.addIncident({
-        ...processUpdate(body), monitor: await monitorReference(body.monitorId, db),
+        ...processUpdate(body), component, monitor: await monitorReference(body.monitorId, db),
         title: text(body.title, 'title', 100), impact: choice(body.impact, 'impact', ['minor', 'major', 'maintenance']),
         published: bit(body.published ?? false, 'published')
       });
@@ -259,6 +264,37 @@ export function createRequestHandler(storage = sqliteStorage(), { accountWorkspa
       if (!await db.updateIncident(match[1], processUpdate(await json(req)))) throw missing();
       return send(res, 204);
     }
+    if (path === '/v1/status-page/components' && method === 'GET') {
+      const [items, monitors] = await Promise.all([db.listComponents(), db.listMonitors()]);
+      return send(res, 200, {
+        items,
+        monitors: monitors.filter(item => item.published).map(({ id, name, state, paused }) => ({
+          id, name, state: paused ? 'paused' : state
+        }))
+      });
+    }
+    if (path === '/v1/status-page/components' && method === 'POST') {
+      const body = await json(req);
+      const item = await db.addComponent({
+        name: text(body.name, 'name', 80), state: choice(body.state ?? 'operational', 'state', componentStates)
+      });
+      return send(res, 201, item);
+    }
+    match = /^\/v1\/status-page\/components\/([a-f0-9-]+)$/.exec(path);
+    if (match && method === 'PATCH') {
+      const body = await json(req);
+      const item = await db.changeComponent(match[1], {
+        name: body.name === undefined ? null : text(body.name, 'name', 80),
+        state: body.state === undefined ? null : choice(body.state, 'state', componentStates)
+      });
+      if (!item) throw missing();
+      return send(res, 200, item);
+    }
+    if (match && method === 'DELETE') {
+      if (!await db.removeComponent(match[1])) throw missing();
+      return send(res, 204);
+    }
+
     if (path === '/v1/status-page' && method === 'GET') {
       return send(res, 200, { ...await db.page(tenant.name), path: '/status/' + tenant.slug });
     }

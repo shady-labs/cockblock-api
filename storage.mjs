@@ -86,6 +86,15 @@ function openWorkspace(slug) {
     '  title TEXT NOT NULL, impact TEXT NOT NULL, state TEXT NOT NULL, published INTEGER NOT NULL,',
     '  automatic INTEGER NOT NULL, opened INTEGER NOT NULL, resolved INTEGER',
     ');',
+    'CREATE TABLE IF NOT EXISTS status_components (',
+    '  id TEXT PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL,',
+    "  state TEXT NOT NULL CHECK (state IN ('operational', 'degraded', 'down', 'maintenance'))",
+    ');',
+    'CREATE TABLE IF NOT EXISTS incident_components (',
+    '  incident TEXT PRIMARY KEY NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,',
+    '  component TEXT NOT NULL REFERENCES status_components(id) ON DELETE CASCADE',
+    ');',
+    'CREATE INDEX IF NOT EXISTS incident_component ON incident_components(component);',
     'CREATE TABLE IF NOT EXISTS updates (',
     '  incident TEXT NOT NULL REFERENCES incidents(id) ON DELETE CASCADE,',
     '  time INTEGER NOT NULL, state TEXT NOT NULL, message TEXT NOT NULL',
@@ -103,6 +112,7 @@ function openWorkspace(slug) {
     'CREATE INDEX IF NOT EXISTS outbox_due ON outbox(state,due);'
   ].join('\n'));
   const monitor = id => db.get('SELECT * FROM monitors WHERE id=?', id);
+  const listComponents = () => db.all('SELECT id,name,state FROM status_components ORDER BY created,id');
   const subscription = id => db.get('SELECT id,monitor,name,event,enabled,created FROM subscriptions WHERE id=?', id);
   const getSetting = (key, fallback) => db.get('SELECT value FROM settings WHERE key=?', key)?.value ?? fallback;
 
@@ -112,6 +122,7 @@ function openWorkspace(slug) {
       id, input.monitor, input.title, input.impact, input.state, input.published,
       input.automatic ?? 0, now, input.state === 'resolved' ? now : null);
     db.run('INSERT INTO updates VALUES (?,?,?,?)', id, now, input.state, input.message);
+    if (input.component) db.run('INSERT INTO incident_components VALUES (?,?)', id, input.component);
     return id;
   }
 
@@ -166,11 +177,13 @@ function openWorkspace(slug) {
 
   function incidentList(publicOnly = false) {
     return db.all(
-      'SELECT i.* FROM incidents i LEFT JOIN monitors m ON m.id=i.monitor ' +
+      'SELECT i.*,ic.component FROM incidents i LEFT JOIN monitors m ON m.id=i.monitor ' +
+      'LEFT JOIN incident_components ic ON ic.incident=i.id ' +
       (publicOnly ? 'WHERE i.published=1 AND (i.automatic=0 OR m.published=1) ' : '') +
       'ORDER BY i.resolved IS NOT NULL,i.opened DESC LIMIT 100'
-    ).map(item => ({
-      ...item, updates: db.all('SELECT time,state,message FROM updates WHERE incident=? ORDER BY time DESC,rowid DESC LIMIT 30', item.id)
+    ).map(({ component, ...item }) => ({
+      ...item, ...(component ? { component } : {}),
+      updates: db.all('SELECT time,state,message FROM updates WHERE incident=? ORDER BY time DESC,rowid DESC LIMIT 30', item.id)
     }));
   }
 
@@ -183,16 +196,27 @@ function openWorkspace(slug) {
       );
       return { id: item.id, name: item.name, state: item.paused ? 'paused' : item.state, uptime: checks.total ? 100 * checks.passing / checks.total : null };
     });
+    components.push(...listComponents().map(item => ({ ...item, uptime: null, source: 'manual' })));
+    const visible = new Set(components.map(item => item.id));
     return {
       title: getSetting('title', name), description: getSetting('description', ''), updatedAt: new Date(now).toISOString(),
-      components, incidents: incidentList(true).map(({ id, title, impact, state, opened, resolved, updates }) => ({
-        id, title, impact, state, opened, resolved, updates
+      components, incidents: incidentList(true).map(({ id, title, impact, state, opened, resolved, updates, component, monitor }) => ({
+        id, title, impact, state, opened, resolved, updates,
+        ...(visible.has(component ?? monitor) ? { componentId: component ?? monitor } : {})
       }))
     };
   }
 
   return {
-    monitor, subscription, recordCheck, enqueue, incidentList, publicStatus,
+    monitor, subscription, recordCheck, enqueue, incidentList, publicStatus, listComponents,
+    addComponent({ name, state }) {
+      return db.get('INSERT INTO status_components (id,name,state,created) VALUES (?,?,?,?) RETURNING id,name,state',
+        randomUUID(), name, state, Date.now());
+    },
+    changeComponent: (id, { name, state }) => db.get(
+      'UPDATE status_components SET name=COALESCE(?,name),state=COALESCE(?,state) WHERE id=? RETURNING id,name,state', name, state, id
+    ),
+    removeComponent: id => db.run('DELETE FROM status_components WHERE id=?', id).changes > 0,
     counts: () => ({
       monitors: db.get('SELECT count(*) AS n FROM monitors').n,
       subscriptions: db.get('SELECT count(*) AS n FROM subscriptions').n
@@ -235,7 +259,12 @@ function openWorkspace(slug) {
     checkHistory(id, limit, before) {
       return db.all('SELECT time,state,latency,detail FROM checks WHERE monitor=? AND time<? ORDER BY time DESC LIMIT ?', id, before, limit);
     },
-    addIncident: input => db.transaction(() => openIncident(input, Date.now())),
+    addIncident: input => db.transaction(() => {
+      if (input.component && !db.get('SELECT id FROM status_components WHERE id=?', input.component)) {
+        throw Object.assign(new Error('Choose a component in this workspace.'), { status: 400 });
+      }
+      return openIncident(input, Date.now());
+    }),
     updateIncident(id, input) {
       return db.transaction(() => {
         if (!db.get('SELECT id FROM incidents WHERE id=?', id)) return false;

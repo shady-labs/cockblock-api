@@ -74,6 +74,7 @@ export function createPostgresStorage(db) {
     const get = (sql, ...values) => one(db, sql, slug, ...values);
     const write = (sql, ...values) => changed(db, sql, slug, ...values);
     const monitor = id => get('SELECT * FROM overline.monitors WHERE workspace=$1 AND id=$2', id);
+    const listComponents = () => all('SELECT id,name,state FROM overline.status_components WHERE workspace=$1 ORDER BY created,id');
     const subscription = id => get(
       'SELECT id,name,monitor,event,enabled,created FROM overline.subscriptions WHERE workspace=$1 AND id=$2', id
     );
@@ -102,6 +103,10 @@ export function createPostgresStorage(db) {
         'INSERT INTO overline.incident_updates (workspace,incident,time,state,message) VALUES ($1,$2,$3,$4,$5)',
         [slug, id, now, input.state, input.message]
       );
+      if (input.component) {
+        await client.query('INSERT INTO overline.incident_components (workspace,incident,component) VALUES ($1,$2,$3)',
+          [slug, id, input.component]);
+      }
       return id;
     }
 
@@ -166,16 +171,17 @@ export function createPostgresStorage(db) {
 
     async function incidentList(publicOnly = false) {
       const incidents = await all(
-        'SELECT i.id,i.monitor,i.title,i.impact,i.state,i.published,i.automatic,i.opened,i.resolved,' +
+        'SELECT i.id,i.monitor,i.title,i.impact,i.state,i.published,i.automatic,i.opened,i.resolved,ic.component,' +
         " COALESCE(u.updates,'[]'::json) AS updates FROM overline.incidents i " +
         'LEFT JOIN overline.monitors m ON m.workspace=i.workspace AND m.id=i.monitor ' +
+        'LEFT JOIN overline.incident_components ic ON ic.workspace=i.workspace AND ic.incident=i.id ' +
         'LEFT JOIN LATERAL (SELECT json_agg(r ORDER BY r.time DESC,r.ordinal DESC) AS updates FROM ' +
         '(SELECT time,state,message,ordinal FROM overline.incident_updates WHERE workspace=i.workspace AND incident=i.id ORDER BY time DESC,ordinal DESC LIMIT 30) r) u ON true ' +
         'WHERE i.workspace=$1 ' + (publicOnly ? 'AND i.published AND (NOT i.automatic OR m.published) ' : '') +
         'ORDER BY i.resolved IS NOT NULL,i.opened DESC LIMIT 100'
       );
-      return incidents.map(item => ({
-        ...item,
+      return incidents.map(({ component, ...item }) => ({
+        ...item, ...(component ? { component } : {}),
         updates: item.updates.map(({ time, state, message }) => ({ time, state, message }))
       }));
     }
@@ -187,23 +193,39 @@ export function createPostgresStorage(db) {
     async function publicStatus(_name, now = Date.now()) {
       const settings = await page();
       if (!settings?.enabled) return null;
-      const components = await all(
+      const monitored = await all(
         'SELECT m.id,m.name,CASE WHEN m.paused THEN \'paused\' ELSE m.state END AS state,' +
         " (COUNT(c.time) FILTER (WHERE c.state<>'down')) * 100.0 / NULLIF(COUNT(c.time),0) AS uptime " +
         'FROM overline.monitors m LEFT JOIN overline.checks c ON c.workspace=m.workspace AND c.monitor=m.id' +
         " AND c.time >= $2 AND c.state<>'pending' WHERE m.workspace=$1 AND m.published GROUP BY m.workspace,m.id ORDER BY m.created,m.id",
         now - 90 * day
       );
+      const components = [
+        ...monitored.map(item => ({ ...item, uptime: item.uptime == null ? null : Number(item.uptime) })),
+        ...(await listComponents()).map(item => ({ ...item, uptime: null, source: 'manual' }))
+      ];
+      const visible = new Set(components.map(item => item.id));
       return {
         title: settings.title, description: settings.description, updatedAt: new Date(now).toISOString(),
-        components: components.map(item => ({ ...item, uptime: item.uptime == null ? null : Number(item.uptime) })),
-        incidents: (await incidentList(true)).map(({ id, title, impact, state, opened, resolved, updates }) =>
-          ({ id, title, impact, state, opened, resolved, updates }))
+        components,
+        incidents: (await incidentList(true)).map(({ id, title, impact, state, opened, resolved, updates, component, monitor }) => ({
+          id, title, impact, state, opened, resolved, updates,
+          ...(visible.has(component ?? monitor) ? { componentId: component ?? monitor } : {})
+        }))
       };
     }
 
     return {
-      monitor, subscription, recordCheck, incidentList, publicStatus, page,
+      monitor, subscription, recordCheck, incidentList, publicStatus, page, listComponents,
+      addComponent: ({ name, state }) => get(
+        'INSERT INTO overline.status_components (workspace,id,name,state,created) VALUES ($1,$2,$3,$4,$5) RETURNING id,name,state',
+        randomUUID(), name, state, Date.now()
+      ),
+      changeComponent: (id, { name, state }) => get(
+        'UPDATE overline.status_components SET name=COALESCE($3,name),state=COALESCE($4,state)' +
+        ' WHERE workspace=$1 AND id=$2 RETURNING id,name,state', id, name, state
+      ),
+      removeComponent: id => write('DELETE FROM overline.status_components WHERE workspace=$1 AND id=$2', id),
       enqueue: (id, event, data, now = Date.now()) => db.transaction(client => enqueue(client, id, event, data, now)),
       counts: () => get(
         'SELECT (SELECT count(*)::integer FROM overline.monitors WHERE workspace=$1) AS monitors,' +
@@ -252,7 +274,14 @@ export function createPostgresStorage(db) {
         'SELECT time,state,latency,detail FROM overline.checks WHERE workspace=$1 AND monitor=$2 AND time<$3 ORDER BY time DESC LIMIT $4',
         id, before, limit
       ),
-      addIncident: input => db.transaction(client => openIncident(client, input, Date.now())),
+      addIncident: input => db.transaction(async client => {
+        if (input.component && !await one(client,
+          'SELECT id FROM overline.status_components WHERE workspace=$1 AND id=$2 FOR KEY SHARE', slug, input.component
+        )) {
+          throw Object.assign(new Error('Choose a component in this workspace.'), { status: 400 });
+        }
+        return openIncident(client, input, Date.now());
+      }),
       updateIncident: (id, input) => db.transaction(client => appendUpdate(client, id, input.state, input.message, Date.now())),
       listSubscriptions: () => all('SELECT id,name,monitor,event,enabled,created FROM overline.subscriptions WHERE workspace=$1 ORDER BY created DESC'),
       addSubscription: input => db.transaction(async client => {
