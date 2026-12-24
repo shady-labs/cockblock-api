@@ -84,11 +84,14 @@ async function exerciseLifecycle(t, storage) {
     kernel: '6.8', arch: 'amd64', cores: 4, uptime: 400, rx: 120, tx: 80 };
   const report = (body, status, key = register.token) => request('/v1/agent/report', { method: 'POST', key, body, status });
   const installer = await request('/install.sh');
-  assert.ok(installer.includes(readFileSync('agent/main.go', 'utf8')));
+  for (const input of ['main.go', 'services.go', 'report.go', 'go.mod','Dockerfile']) {
+    assert.ok(installer.includes(readFileSync('agent/' + input, 'utf8')));
+  }
   assert.ok(!installer.includes(register.token));
   const pending = await request(serverPath, { method: 'POST', key: alpine, body: { name: 'Worker', install: true }, status: 201 });
   assert.match(pending.code, /^ovi_[A-Za-z0-9_-]{43}$/);
   assert.equal(pending.token, undefined);
+  await report({...metrics,os:'unknown'}, 400);
   await report(metrics, 401, pending.code);
   const claim = '/v1/agent/claim';
   await request(claim, { method: 'POST', key: register.token, status: 401 });
@@ -98,7 +101,8 @@ async function exerciseLifecycle(t, storage) {
   })));
   assert.deepEqual(responses.map(r => r.status).sort(), [200, 401]);
   const key = await responses.find(r => r.ok).text();
-  await report(metrics, 204, key);
+  await report({...metrics,os:'windows'}, 204, key);
+  assert.equal((await servers()).find(s => s.id === pending.id).history[0].os, 'windows');
   await request(serverPath + '/' + pending.id, { method: 'DELETE', key: alpine, status: 204 });
   await report(metrics, 401, key);
   await report(metrics, 401, alpine);
@@ -109,6 +113,7 @@ async function exerciseLifecycle(t, storage) {
   assert.equal(host.state, 'online');
   assert.equal(host.history.length, 1);
   assert.equal(host.history[0].cpu, 40);
+  assert.equal(host.history[0].os, 'linux');
   assert.equal(serverState(host.history, host.history[0].time + 90_001), 'offline');
   assert.equal(serverState([{...host.history[0], cpu: 90}], Date.now()), 'warning');
   assert.ok(!JSON.stringify(host).includes(register.token));

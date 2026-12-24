@@ -8,6 +8,8 @@
 
 ### Added
 
+- Native Windows and macOS login agents for x64 and ARM64 with host metrics, optional Docker discovery and private checks. The API accepts OS labels and treats older reports as Linux.
+
 - Ported service discovery, worker readiness, public status feeds, heartbeat ingestion, browser session discovery, and session-scoped monitor reads to Go.
 - Expanded PostgreSQL parity verification to 35 HTTP cases in local and scheduled configurations, plus heartbeat row and lease checks.
 - Added Lakshay’s ordered takeover checklist for writes, passkeys, agent intake, worker execution, and the Vercel cutover.

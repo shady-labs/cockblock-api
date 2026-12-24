@@ -1,6 +1,6 @@
 FROM golang:1.25-alpine AS build
 WORKDIR /src
-COPY go.mod main.go services.go ./
+COPY go.mod main.go report.go services.go ./
 RUN CGO_ENABLED=0 go build -trimpath -o /agent .
 
 FROM scratch

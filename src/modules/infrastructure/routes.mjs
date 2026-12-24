@@ -25,6 +25,7 @@ function serviceSample(input) {
 
 export function serverSample(body) {
   const sample = {
+    os: choice(body.os ?? 'linux', 'os', ['linux', 'darwin', 'windows']),
     kernel: text(body.kernel, 'kernel', 120),
     arch: text(body.arch, 'arch', 32),
     cores: integer(body.cores, 'cores', 1, 65536),

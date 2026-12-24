@@ -1,6 +1,6 @@
 # Overline API
 
-Overline’s API, background worker, Supabase migrations and [Linux agent](agent/README.md). The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. The agent lives in `agent/` and uses the installer served by this API.
+Overline’s API, background worker, Supabase migrations and [Linux, Windows and macOS agent](agent/README.md). The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. The agent lives in `agent/` and uses the same one-time enrollment endpoint on all platforms. In Infrastructure, choose the target OS and run the command on that host. Linux uses Docker. Native Windows and macOS builds come from [GitHub Releases](https://github.com/shady-labs/cockblock-api/releases).
 
 ## Go migration
 
@@ -58,8 +58,13 @@ cockblock-api/
 │   ├── lib/
 │   │   └── http.mjs                 # HTTP responses and request validation
 │   └── network.mjs                  # Network probes and webhook delivery
-├── agent/                           # Linux agent
-│   ├── main.go                      # Host metrics and reporting
+├── agent/                           # Cross-platform agent
+│   ├── main.go                      # Linux host metrics
+│   ├── desktop.go                   # Native Windows and macOS metrics
+│   ├── install_desktop.go           # User installation and enrollment
+│   ├── start_windows.go             # Windows Startup shortcut
+│   ├── start_darwin.go              # macOS LaunchAgent
+│   ├── report.go                    # Shared report format and transport
 │   ├── services.go                  # Docker inventory and private checks
 │   ├── install.sh                   # One-line installation
 │   ├── Dockerfile                   # Agent image
@@ -87,7 +92,7 @@ cockblock-api/
 | `GET /install.sh` | Download the Linux Docker installer with embedded agent build inputs |
 | `POST /v1/agent/claim` | Exchange the install code as a bearer credential for a plain-text reporting token. |
 | `DELETE /v1/servers/{id}` | Revoke the agent token and delete the server history |
-| `POST /v1/agent/report` | Submit Linux metrics with a server-specific bearer token |
+| `POST /v1/agent/report` | Submit host metrics (optional os field accepts linux, windows or darwin) with a server-specific bearer token |
 | `GET /health` | Read API and worker readiness |
 | `GET /v1/workspace` | Read the authenticated workspace |
 | `GET, POST /v1/monitors` | List or create monitors |
