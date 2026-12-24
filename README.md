@@ -74,9 +74,7 @@ cockblock-api/
 ├── provision.mjs                    # Workspace provisioning and key rotation
 ├── scripts/                         # Migration runner and release checks
 ├── tests/                           # Account, migration and service tests
-├── .github/
-│   └── workflows/
-│       └── overline.yml             # Branch checks and optional production release
+├── .github/                         # Contribution templates, code owners and Dependabot
 ├── .env.example                     # Local configuration template
 └── HANDOFF.md                       # Project state and next steps
 ```
@@ -122,6 +120,8 @@ GitHub protects `master` for everyone, including admins. Direct pushes, force pu
 
 Vercel validates migration files in previews. On production builds it applies pending Supabase migrations before publishing the API. A migration failure stops the release.
 
+Vercel handles builds directly through its Git integration. Run the full test suite locally and include the results in your PR.
+
 ## Project guides
 
-[Contributing](CONTRIBUTING.md) · [Deployment](DEPLOY.md) · [CI/CD](RELEASING.md) · [Handoff](HANDOFF.md) · [Security](SECURITY.md) · [MIT](LICENSE)
+[Contributing](CONTRIBUTING.md) · [Deployment](DEPLOY.md) · [Releases](RELEASING.md) · [Handoff](HANDOFF.md) · [Security](SECURITY.md) · [MIT](LICENSE)
