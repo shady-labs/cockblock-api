@@ -2,6 +2,10 @@
 
 Overline’s API, background worker, Supabase migrations and [Linux agent](agent/README.md). The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. The agent lives in `agent/` and uses the installer served by this API.
 
+## Go migration
+
+See [the Go migration notes](docs/go-migration.md) for the read-only monitor API slice, PostgreSQL contract tests, and event-driven cutover design.
+
 ## Run locally
 
 Use Node.js 24 and Go 1.25. For a local SQLite workspace run
