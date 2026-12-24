@@ -1,11 +1,11 @@
+//go:build linux
+
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
+
 	"log"
 	"net/http"
 	"net/url"
@@ -20,21 +20,6 @@ import (
 type counters struct {
 	total, idle, rx, tx uint64
 	at                  time.Time
-}
-
-type sample struct {
-	Services   services `json:"services"`
-	CPU        int      `json:"cpu"`
-	Memory     uint64   `json:"memory"`
-	MemoryUsed uint64   `json:"memoryUsed"`
-	Disk       uint64   `json:"disk"`
-	DiskUsed   uint64   `json:"diskUsed"`
-	RX         uint64   `json:"rx"`
-	TX         uint64   `json:"tx"`
-	Uptime     uint64   `json:"uptime"`
-	Cores      int      `json:"cores"`
-	Kernel     string   `json:"kernel"`
-	Arch       string   `json:"arch"`
 }
 
 func read(path string) (string, error) {
@@ -90,15 +75,8 @@ func snapshot() (counters, error) {
 	return c, nil
 }
 
-func rate(before, after uint64, seconds float64) uint64 {
-	if after < before || seconds <= 0 {
-		return 0
-	}
-	return uint64(float64(after-before) / seconds)
-}
-
 func collect(prev, now counters, diskPath string) (sample, error) {
-	s := sample{Cores: runtime.NumCPU(), Arch: runtime.GOARCH}
+	s := sample{OS: runtime.GOOS, Cores: runtime.NumCPU(), Arch: runtime.GOARCH}
 	if now.total <= prev.total || now.idle < prev.idle || now.idle-prev.idle > now.total-prev.total {
 		return s, errors.New("CPU counters reset")
 	}
@@ -143,29 +121,6 @@ func collect(prev, now counters, diskPath string) (sample, error) {
 	s.Uptime = uint64(seconds)
 	s.Kernel, err = read("sys/kernel/osrelease")
 	return s, err
-}
-
-func report(client *http.Client, endpoint, token string, s sample) error {
-	body, err := json.Marshal(s)
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+token)
-	req.Header.Set("Content-Type", "application/json")
-	res, err := client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-	io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
-	if res.StatusCode != 204 {
-		return fmt.Errorf("report rejected: HTTP %d", res.StatusCode)
-	}
-	return nil
 }
 
 func main() {

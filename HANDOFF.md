@@ -1,5 +1,11 @@
 # Overline API handoff
 
+## Native agents
+
+The dashboard selects the target OS. Keep the existing Linux /install.sh flow and include report.go in its Docker inputs. Desktop commands verify the four pinned agent-v1.0.0 binaries before exchanging a 15-minute code. See [agent installation and recovery](agent/README.md). Windows installs a Startup shortcut and macOS uses a LaunchAgent. Both are per-user. No database migration or scheduler change is needed.
+
+Verified on the feature branch with six Node tests, Go vet and race tests, Linux builds from installer inputs, Windows cross-builds and a real Apple silicon sample with a local receiver. Both PowerShell and zsh command templates passed stubbed download and checksum checks. Windows host metrics and both login startup mechanisms still need testing on user machines. Merge the API first, publish the checksummed desktop release from the merged commit, then merge the frontend with those hashes. Keep the OS field in the pending Go ingestion port.
+
 ## Lakshay · Go takeover
 
 The initial Go comparison work merged in PR #3. Start new work on a fresh branch from `master`. Production still runs the Node API and worker. The Go process is a PostgreSQL-backed comparison server on loopback port 4390. Use a disposable database because the Go heartbeat route updates monitor rows.

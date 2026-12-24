@@ -1,6 +1,39 @@
-# Overline Agent for Linux
+# Down Bad agent
 
-## One-command installation
+Choose **Infrastructure → Add server** on the dashboard. Select the operating system of the machine being monitored, even if you use a different machine to open the dashboard. The command includes a private, one-use code valid for 15 minutes. Never share it or post it in a ticket.
+
+## Windows and macOS
+
+Use Windows PowerShell 5.1 or newer on x64 or ARM64, or Terminal on Intel or Apple silicon. Run as your regular user. The command fetches the corresponding executable from GitHub Releases and verifies its SHA-256 digest before running it. These builds have no publisher certificate. Respect operating system and organization restrictions on unsigned software.
+
+The agent runs in your login session, starts at sign-in and reports every 30 seconds. It measures the volume holding the agent directory. Sleeping or signing out stops reports. No Go, WSL or container runtime is needed for host metrics. For Docker inventory, select Docker during setup and make the Docker CLI and daemon available to the same user. Private checks use the same local target restrictions as Linux.
+
+| Platform | Installation folder | Login item |
+| --- | --- | --- |
+| Windows | `%LOCALAPPDATA%\DownBadAgent` | Down Bad Agent in Startup |
+| macOS | `~/Library/Application Support/DownBadAgent` | `~/Library/LaunchAgents/dev.shadylabs.downbad.plist` |
+
+Keep `agent.json` private. It holds the reporting credential. Edit the adjacent `checks` file for local checks. If enrollment succeeded but startup failed, run the installed executable with `start`. To stop reporting, remove the login item and discard local credentials, run the matching command below.
+
+Windows PowerShell
+
+```powershell
+& "$env:LOCALAPPDATA\DownBadAgent\downbad-agent.exe" uninstall
+```
+
+Mac Terminal
+
+```sh
+"$HOME/Library/Application Support/DownBadAgent/downbad-agent" uninstall
+```
+
+After exit, delete the installation folder. Remove the server from Infrastructure to revoke the credential and erase its stored history.
+
+## Building desktop releases
+
+Use Go 1.25.12 and `sh scripts/build-desktop-agents.sh /tmp/downbad-release` from the repository root with a fresh output path. Publish only the four desktop artifacts and SHA256SUMS under a new version tag. Pin the tag and checksums in the frontend installation module before releasing its UI. Never replace assets for an existing tag.
+
+## Linux one-command installation
 
 Open **Infrastructure → Add server**, enter a name, choose **Get install command**, then **Copy command**. Run it on the Linux host with curl and Docker access. The code is private, valid for 15 minutes and consumed once. The installer builds the image from embedded source, claims a reporting token and starts the container. If a code expires or is lost, remove the waiting server and register again.
 
@@ -42,7 +75,7 @@ Stop and remove the container with `docker rm -f overline-agent` when decommissi
 
 ## Native Linux
 
-With Go 1.23 or newer, run `go -C agent build -o overline-agent .`. Run the binary as an unprivileged user with `OVERLINE_URL` and `OVERLINE_TOKEN` from the configuration in its environment. A systemd service can use `EnvironmentFile=` with the absolute path to the configuration and `ExecStart=` with the absolute path to the binary. The default disk path is `/`. Set `OVERLINE_DISK_PATH` to a directory on a different filesystem if needed.
+With Go 1.25 or newer, run `go -C agent build -o overline-agent .`. Run the binary as an unprivileged user with `OVERLINE_URL` and `OVERLINE_TOKEN` from the configuration in its environment. A systemd service can use `EnvironmentFile=` with the absolute path to the configuration and `ExecStart=` with the absolute path to the binary. The default disk path is `/`. Set `OVERLINE_DISK_PATH` to a directory on a different filesystem if needed.
 
 ## Reading the dashboard
 
