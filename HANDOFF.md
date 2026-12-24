@@ -1,5 +1,11 @@
 # down bad API handoff
 
+## Radar timeframe history
+
+The allowlisted radar query now groups the existing 90-day check history into sparse rolling buckets. Window totals and chart values come from the same checks. Keep the raw samples for Live. No migration, cron or credential change.
+
+Passed Go vet and race tests in both modules, TLS PostgreSQL fixtures including exact cutoffs, mixed states, averages, missing latency and missing intervals, separate worker run, installer syntax, preview build and runtime preflight. Production verification pending at PR creation. Deploy before web and verify bucket totals, public health and worker heartbeat. Restore the previous Vercel build for rollback.
+
 ## Live gateway and radar timing
 
 HTTP and TCP probe scheduling advances from the prior due time. A late completion skips missed slots without replaying probes. Heartbeats retain the original deadline logic. Radar adds serverTime and nextDue in Unix milliseconds with an eight-second per-instance cache. Keep the original allowlist and one scheduler.
