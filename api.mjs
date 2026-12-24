@@ -9,6 +9,7 @@ import { endpoint, tcpTarget } from './network.mjs';
 import { statusHtml } from './status.mjs';
 
 const stylesheet = readFileSync(new URL('./status.css', import.meta.url));
+const theme = readFileSync(new URL('./theme.css', import.meta.url));
 const states = ['investigating', 'identified', 'monitoring', 'resolved'];
 const componentStates = ['operational', 'degraded', 'down', 'maintenance'];
 const scheduledPilot = Boolean(process.env.OVERLINE_TICK_SECRET);
@@ -137,6 +138,7 @@ export function createRequestHandler(storage = sqliteStorage(), { accountWorkspa
     }
     if (method === 'GET' && path === '/') return send(res, 200, { service: 'Overline', api: '/v1', health: '/health' });
     if (method === 'GET' && path === '/status.css') return send(res, 200, stylesheet, 'text/css; charset=utf-8');
+    if (method === 'GET' && path === '/theme.css') return send(res, 200, theme, 'text/css; charset=utf-8');
 
     let match = /^\/status\/([a-z][a-z0-9-]{2,39})(\/data)?\/?$/.exec(path);
     if (match && method === 'GET') {
