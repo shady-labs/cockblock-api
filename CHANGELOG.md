@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Document Go package ownership, native agents, fixture safety and the production migration gate in AGENTS.md alongside the shared branch, verification and release workflow.
+
 - Add a read-only pilot radar feed with recent checks, observed availability and outage times. Use lowercase down bad in product text.
 
 ### Changed
