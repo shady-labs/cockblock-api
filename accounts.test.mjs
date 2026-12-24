@@ -59,6 +59,7 @@ test('passkeys create isolated workspaces and let an owner manage monitors, aler
   }
   await engine.exec('CREATE ROLE overline_runtime');
   await engine.exec(readFileSync(new URL('./supabase/migrations/007_platform_admin.sql', import.meta.url), 'utf8'));
+  await engine.exec(readFileSync(new URL('./supabase/migrations/008_admin_owner.sql', import.meta.url), 'utf8'));
   const permissions = await engine.query(`SELECT
     has_table_privilege('overline_runtime','overline.platform_admins','SELECT') AS readable,
     has_table_privilege('overline_runtime','overline.platform_admins','INSERT,UPDATE,DELETE') AS grantable,
@@ -196,6 +197,10 @@ test('passkeys create isolated workspaces and let an owner manage monitors, aler
     const result = await request('/app/auth/login/verify', {cookie:challenge.cookies[0], body:device.login(challenge.result),status});
     return result.cookies.find(c=>c.startsWith('overline-session='));
   };
+  const beforeOwner=await signIn(alice.device);
+  await engine.query('UPDATE overline.app_sessions SET expires=expires-1000 WHERE token_hash=$1',[sha(beforeOwner.split('=')[1]).toString('hex')]);
+  await engine.query('UPDATE overline.platform_admins SET owner_since=floor(extract(epoch FROM clock_timestamp())*1000)');
+  await request('/admin/overview',{cookie:beforeOwner,status:401});
   const cookie = await signIn(alice.device);
   const overview = async () => (await request('/admin/overview',{cookie})).result;
   const manage = async (body,status=200) => (await request('/admin/manage',{cookie,body,status})).result;
@@ -204,12 +209,41 @@ test('passkeys create isolated workspaces and let an owner manage monitors, aler
   assert.doesNotMatch(JSON.stringify(state),/https:|token_hash|public_key/);
   const target = bSession.workspace.slug;
   const bobId = state.users.find(u=>u.handle==='bob').id;
-  await manage({action:'suspend',target:state.users.find(u=>u.admin).id},403);
-  const entry = {action:'enter',target,reason:'Support request'};
+  assert.equal(state.canManageAdmins,true);
+  const ownerId=state.users.find(u=>u.owner).id;
+  await manage({action:'suspend',target:ownerId},403);
+  await manage({action:'revoke-admin',target:ownerId},403);
+  const grant={action:'grant-admin',target:bobId};
+  const revoke={action:'revoke-admin',target:bobId};
+  await manage(grant);
+  await manage(grant,409);
+  await request('/admin/overview',{cookie:bob.session,status:401});
+  const second=await signIn(bob.device);
+  assert.equal((await request('/admin/overview',{cookie:second})).result.canManageAdmins,false);
+  for(const action of ['grant-admin','revoke-admin']){
+    await request('/admin/manage',{cookie:second,body:{action,target:ownerId,canManageAdmins:true},status:403});
+  }
+  const secondHash=sha(second.split('=')[1]).toString('hex');
+  await engine.exec('GRANT USAGE ON SCHEMA overline TO overline_runtime; SET ROLE overline_runtime');
+  const denied=await engine.query('SELECT overline.change_admin($1,$2,true) AS result',[secondHash,'unrelated']);
+  const ownerHash=sha(cookie.split('=')[1]).toString('hex');
+  const protectedOwner=await engine.query('SELECT overline.change_admin($1,$2,false) AS result',[ownerHash,ownerId]);
+  assert.equal(protectedOwner.rows[0].result,'denied');
+  const duplicate=await engine.query('SELECT overline.change_admin($1,$2,true) AS result',[ownerHash,bobId]);
+  assert.equal(duplicate.rows[0].result,'unchanged');
+  assert.equal(denied.rows[0].result,'denied');
+  await engine.exec('RESET ROLE');
+  const support=(await request('/admin/manage',{cookie:second,body:{action:'enter',target:'old-pilot'}})).result;
+  await manage(revoke);
+  await request('/admin/overview',{cookie:second,status:403});
+  await request('/admin/workspace/'+support.id+'/context',{cookie:second,status:403});
+  assert.equal((await request('/app/auth/session',{cookie:second})).result.workspace.slug,bSession.workspace.slug);
+  assert.deepEqual((await overview()).audit.filter(a=>a.target===bobId).map(a=>a.action),['revoke-admin','grant-admin']);
+  const entry = {action:'enter',target};
   await request('/admin/manage',{cookie,body:entry,status:403,suppliedOrigin:'https://elsewhere.example'});
   await request('/admin/manage',{cookie:bob.session,body:entry,status:403});
-  await manage({action:'enter',target},400);
   const {id} = await manage(entry);
+  assert.ok((await overview()).audit.some(a=>a.action==='enter' && a.target===target && a.handle==='alice' && a.detail===''));
   const path = '/admin/workspace/'+id;
   assert.equal((await request(path+'/context',{cookie})).result.workspace.slug,target);
   await request(path+'/context',{cookie:bob.session,status:403});
@@ -226,6 +260,7 @@ test('passkeys create isolated workspaces and let an owner manage monitors, aler
   await manage({action:'suspend',target:bobId});
   await request('/app/api/monitors',{cookie:bob.session,status:401});
   await signIn(bob.device,403);
+  await manage(grant,409);
   await manage({action:'restore',target:bobId});
   const restored=await signIn(bob.device);
   await manage({action:'revoke',target:bobId});

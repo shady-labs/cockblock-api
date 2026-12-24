@@ -314,6 +314,7 @@ test('PostgreSQL workspace, check, alert, status, and worker lease lifecycle', a
   await db.exec(readFileSync(new URL('./supabase/migrations/005_infrastructure.sql', import.meta.url), 'utf8'));
   await db.exec(readFileSync(new URL('./supabase/migrations/006_infrastructure_alerts.sql', import.meta.url), 'utf8'));
   await db.exec(readFileSync(new URL('./supabase/migrations/007_platform_admin.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('./supabase/migrations/008_admin_owner.sql', import.meta.url), 'utf8'));
   const wrap = client => ({
     async query(sql, parameters) {
       const result = await client.query(sql, parameters);

@@ -18,13 +18,13 @@ export function createAdmin(db) {
     if (!token) reject(401, 'Sign in to continue.');
     const hash = createHash('sha256').update(token).digest('hex');
     return db.transaction(async client => {
-      const user = await one(client, `SELECT s.user_id, s.expires, a.granted, u.handle
+      const user = await one(client, `SELECT s.user_id, s.expires, a.granted, a.owner_since, u.handle
         FROM overline.app_sessions s JOIN overline.app_users u ON s.user_id=u.id
         JOIN overline.platform_admins a ON a.user_id=s.user_id
         WHERE s.token_hash=$1 AND s.expires>$2 AND NOT u.suspended`, hash, Date.now());
       if (!user) reject(403, 'Platform administrator access required.');
       const issued = Number(user.expires) - sessionDuration;
-      if (issued < Number(user.granted) || Date.now()-issued >= recent) reject(401, 'Sign in again with your passkey.');
+      if (issued < Math.max(Number(user.granted),Number(user.owner_since)) || Date.now()-issued >= recent) reject(401, 'Sign in again with your passkey.');
       const audit = (action, target, detail = '') => client.query(
         'INSERT INTO overline.admin_audit(id,actor,action,target,detail,created) VALUES ($1,$2,$3,$4,$5,$6)',
         [randomUUID(), user.user_id, action, target, detail, Date.now()]);
@@ -38,6 +38,7 @@ export function createAdmin(db) {
       const now = Date.now();
       const users = await rows(client, `SELECT u.id,u.handle,u.name,u.created,u.suspended,
         EXISTS(SELECT 1 FROM overline.platform_admins a WHERE a.user_id=u.id) AS admin,
+        EXISTS(SELECT 1 FROM overline.platform_admins a WHERE a.user_id=u.id AND a.owner_since IS NOT NULL) AS owner,
         (SELECT count(*)::int FROM overline.app_sessions s WHERE s.user_id=u.id AND s.expires>$1) AS sessions
         FROM overline.app_users u ORDER BY u.created DESC`,now);
       const workspaces = await rows(client, `SELECT w.slug,w.name,u.handle,w.page_enabled,
@@ -63,7 +64,7 @@ export function createAdmin(db) {
       const settings = await one(client, `SELECT
         (SELECT value FROM overline.runtime WHERE key='worker') AS heartbeat,
         (SELECT value FROM overline.runtime WHERE key='account_limit') AS capacity`);
-      return {users,workspaces,monitors,servers,deliveries,audit,settings,now,until,handle:user.handle,
+      return {users,workspaces,monitors,servers,deliveries,audit,settings,now,until,handle:user.handle,canManageAdmins:user.owner_since != null,
         worker:settings.heartbeat != null && now-Number(settings.heartbeat)<(process.env.OVERLINE_TICK_SECRET?90000:30000)};
     }),
     manage: (token, input) => authorized(token, async ({client,user,hash,audit,until}) => {
@@ -76,6 +77,15 @@ export function createAdmin(db) {
         return {};
       }
       if (typeof target !== 'string' || !target || target.length>80) reject(400,'Choose a target.');
+      if (action === 'grant-admin' || action === 'revoke-admin') {
+        if (user.owner_since == null || target === user.user_id) reject(403,'Only the owner can change other accounts’ God Mode access.');
+        const {result} = await one(client, 'SELECT overline.change_admin($1,$2,$3) AS result',hash,target,action==='grant-admin');
+        if (result === 'denied') reject(403,'Owner access required.');
+        if (result === 'missing') reject(404,'Account not found.');
+        if (result === 'suspended') reject(409,'Restore this account before granting access.');
+        if (result !== 'ok') reject(409,'Access already changed. Refresh the account list.');
+        return {};
+      }
       if (['suspend','restore','revoke'].includes(action)) {
         const subject = await one(client,'SELECT handle FROM overline.app_users WHERE id=$1 FOR UPDATE',target);
         if (!subject) reject(404,'Account not found.');
@@ -95,14 +105,12 @@ export function createAdmin(db) {
         return {};
       }
       if (action === 'enter') {
-        const reason = input.reason;
-        if (typeof reason!=='string' || reason.trim().length<3 || reason.length>160) reject(400,'Enter a short access reason.');
         if (!await one(client,'SELECT slug FROM overline.workspaces WHERE slug=$1',target)) reject(404,'Workspace not found.');
         const id = randomUUID();
         await client.query('DELETE FROM overline.admin_visits WHERE expires<=$1 OR session_hash=$2',[Date.now(),hash]);
         await client.query('INSERT INTO overline.admin_visits(id,session_hash,actor,workspace,expires) VALUES ($1,$2,$3,$4,$5)',
           [id,hash,user.user_id,target,Math.min(until,Date.now()+windowMs)]);
-        await audit(action,target,reason.trim());
+        await audit(action,target);
         return {id};
       }
       if (action === 'exit') {

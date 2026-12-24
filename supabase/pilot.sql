@@ -37,6 +37,9 @@ BEGIN
     REVOKE UPDATE, DELETE ON overline.admin_audit FROM overline_runtime;
     REVOKE UPDATE ON overline.admin_visits FROM overline_runtime;
   END IF;
+  IF to_regprocedure('overline.change_admin(text,text,boolean)') IS NOT NULL THEN
+    GRANT EXECUTE ON FUNCTION overline.change_admin(text,text,boolean) TO overline_runtime;
+  END IF;
 END;
 $permissions$;
 
