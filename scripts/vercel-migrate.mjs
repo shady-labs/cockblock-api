@@ -24,6 +24,7 @@ export async function runBuild(env, apply) {
 if (import.meta.main) {
   try {
     await runBuild(process.env, migrate);
+    console.log('Migration checks complete:', process.env.VERCEL_ENV === 'production' ? 'production' : 'validation only');
   } catch (error) {
     // Never include database URLs, SQL text or row values in public build logs.
     const code = /^[0-9A-Z]{5}$/.test(error.code ?? '') ? error.code : 'configuration or migration';

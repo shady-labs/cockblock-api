@@ -37,3 +37,5 @@ The [README directory tree](README.md#repository-structure) was checked against 
 ## Pending Supabase migration automation
 
 This branch prepares native Vercel migration checks for backend master. Production still uses manual migrations. GitHub Actions was blocked by the organization billing lock during setup. The one-time role changes passed a rolled-back rehearsal. No migration login or ledger was installed. Before merging, get explicit authorization for the table and function ownership change and Vercel production credential, then follow [release setup](RELEASING.md#supabase-migrations-on-master). Without these settings a production build will fail closed. Keep the restricted API login unchanged. Test a no-op master build against the existing eight migrations and verify /health after activation.
+
+The Express project runs the gate through npm run build. Look for “Migration checks complete” in Vercel logs.
