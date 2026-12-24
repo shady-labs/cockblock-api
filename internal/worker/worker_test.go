@@ -9,6 +9,21 @@ import (
 	"github.com/shady-labs/cockblock-api/internal/network"
 )
 
+func TestProbeCadence(t *testing.T) {
+	for _, kind := range []string{"http", "tcp"} {
+		m := monitor{Kind: kind, Period: 60, Due: 100000}
+		for _, tc := range []struct{ finished, want int64 }{
+			{100321, 160000}, {160876, 220000}, {249999, 280000}, {400000, 460000}, {460001, 520000},
+		} {
+			_, _, due, _ := m.next(network.Result{State: "operational"}, tc.finished)
+			if due != tc.want {
+				t.Fatalf("%s finished %d: got %d want %d", kind, tc.finished, due, tc.want)
+			}
+			m.Due = due
+		}
+	}
+}
+
 func TestHeartbeatAndStateTransitions(t *testing.T) {
 	m := monitor{Kind: "heartbeat", Period: 30, Timeout: 8, Created: 5000, Threshold: 2, State: "pending"}
 	now := int64(43000)

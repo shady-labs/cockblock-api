@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep HTTP and TCP checks on their scheduled cadence, expose the next due time and server clock on radar and shorten the feed cache to eight seconds.
+
 - Expose effective monitor visibility on authenticated reads. Share radar selection across queries and remove duplicate startup and session paths.
 
 - Document Go package ownership, native agents, fixture safety and the production migration gate in AGENTS.md alongside the shared branch, verification and release workflow.
