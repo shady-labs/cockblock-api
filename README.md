@@ -95,6 +95,17 @@ cockblock-api/
 To post a manual incident for the public page, send `title`, `impact`, `state`, `message`, and `published: true`. Optionally send `componentId` for a manual component or `monitorId` for a published monitor. The page must also be enabled for visitors to see it.
 
 
+## Pull request workflow
+
+GitHub protects `master` for everyone, including admins. Direct pushes, force pushes and deletion of `master` are blocked.
+
+1. Start a short-lived branch from the latest `master`. Use a fork if you lack write access.
+2. Run the [local checks](CONTRIBUTING.md), update [HANDOFF.md](HANDOFF.md) before each push and push your branch.
+3. Open a pull request into `master`. Describe how you tested the change and review the Vercel preview. A contributor with merge access can merge their own PR without a second approval.
+4. Merge on GitHub and verify the [production release](RELEASING.md). GitHub automatically deletes eligible source branches in this repository after merge. Forks control their own cleanup.
+
+Vercel validates migration files in previews. On production builds it applies pending Supabase migrations before publishing the API. A migration failure stops the release.
+
 ## Project guides
 
 [Contributing](CONTRIBUTING.md) · [Deployment](DEPLOY.md) · [CI/CD](RELEASING.md) · [Handoff](HANDOFF.md) · [Security](SECURITY.md) · [MIT](LICENSE)
