@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-
 	"net/http"
 	"sync"
 	"time"
@@ -21,7 +20,7 @@ func radarHandler(read func(context.Context) ([]postgres.RadarItem, error)) http
 		mu.Lock()
 		if time.Now().After(next) {
 			items, err = read(r.Context())
-			next = time.Now().Add(25 * time.Second)
+			next = time.Now().Add(8 * time.Second)
 			if err != nil {
 				next = time.Now().Add(3 * time.Second)
 			}
@@ -32,6 +31,6 @@ func radarHandler(read func(context.Context) ([]postgres.RadarItem, error)) http
 			failure(w, 503, "Radar is temporarily unavailable.")
 			return
 		}
-		apihttp.JSON(w, 200, map[string]any{"items": data})
+		apihttp.JSON(w, 200, map[string]any{"items": data, "serverTime": time.Now().UnixMilli()})
 	}
 }

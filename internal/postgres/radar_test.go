@@ -41,7 +41,7 @@ func TestRadarVisibility(t *testing.T) {
 		}
 	}()
 	_, err = store.pool.Exec(ctx, `INSERT INTO overline.monitors(workspace,id,name,kind,target,period,timeout,slow,threshold,published,created,due)
- VALUES('pilot',$1,$2,'http',$3,120,8,500,2,false,0,0)`, item.id, item.label, item.url)
+ VALUES('pilot',$1,$2,'http',$3,120,8,500,2,false,0,123456)`, item.id, item.label, item.url)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +61,7 @@ func TestRadarVisibility(t *testing.T) {
 			}
 		}
 		entries, e := store.Radar(ctx)
-		if e != nil || len(entries) != tc.public {
+		if e != nil || len(entries) != tc.public || (tc.public == 1 && entries[0].NextDue != 123456) {
 			t.Fatalf("radar %s: %v, %d entries", tc.want, e, len(entries))
 		}
 		e = ScopedMonitorReads(store.pool, "pilot")(ctx, func(r monitorapi.WorkspaceReader) error {

@@ -74,7 +74,13 @@ func (m monitor) next(result network.Result, now int64) (state string, failures 
 			state = m.State
 		}
 	}
-	due = now + int64(m.Period)*1000
+	period := int64(m.Period) * 1000
+	due = now + period
+	// Keep probes on the original schedule across tick jitter and probe latency.
+	// Skip missed slots instead of issuing a burst after a delayed worker.
+	if m.Kind != "heartbeat" && m.Due > 0 && m.Due <= now && period > 0 {
+		due -= (now - m.Due) % period
+	}
 	if m.Kind == "heartbeat" && m.deadline() >= now {
 		due = min(due, m.deadline()+1)
 	}

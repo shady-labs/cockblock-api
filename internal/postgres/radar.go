@@ -26,6 +26,7 @@ type RadarItem struct {
 	Name      string          `json:"name"`
 	State     string          `json:"state"`
 	Period    int             `json:"period"`
+	NextDue   int64           `json:"nextDue"`
 	Checked   *int64          `json:"checked"`
 	Samples   json.RawMessage `json:"samples"`
 	Incidents json.RawMessage `json:"incidents"`
@@ -41,7 +42,7 @@ const radarMatch = `m.workspace='pilot' AND m.id=c.id
 AND m.target=c.url AND m.name=c.label AND m.kind='http' AND NOT m.paused`
 
 const radarSQL = radarCatalog + `
-SELECT c.slug,c.label,m.state,m.period,m.checked,
+SELECT c.slug,c.label,m.state,m.period,m.checked,m.due,
  (SELECT json_agg(s ORDER BY s.time) FROM (
    SELECT time,state,latency FROM overline.checks WHERE workspace=m.workspace AND monitor=m.id
    ORDER BY time DESC LIMIT 24
@@ -81,7 +82,7 @@ func (db *Store) Radar(ctx context.Context) ([]RadarItem, error) {
 	result := make([]RadarItem, 0, len(catalog))
 	for rows.Next() {
 		var item RadarItem
-		if err := rows.Scan(&item.Slug, &item.Name, &item.State, &item.Period, &item.Checked, &item.Samples, &item.Incidents, &item.Windows); err != nil {
+		if err := rows.Scan(&item.Slug, &item.Name, &item.State, &item.Period, &item.Checked, &item.NextDue, &item.Samples, &item.Incidents, &item.Windows); err != nil {
 			return nil, err
 		}
 		result = append(result, item)

@@ -2,7 +2,9 @@
 
 See [AGENTS.md](AGENTS.md) for Go package ownership, native agents, fixture safety and the production migration gate, local checks and the shared PR workflow.
 
-**Public radar** uses GET /v1/radar. It returns the latest 24 observations, check-based uptime over 1, 7, 30 and 90 days and up to 12 automatic outage intervals per selected pilot monitor. Missing history stays empty. Only the exact pilot entries in `internal/postgres/radar.go` are shared. Protect private checks by keeping them off this list.
+**Public radar** uses GET /v1/radar. It returns the latest 24 observations, check-based uptime over 1, 7, 30 and 90 days and up to 12 automatic outage intervals per selected pilot monitor. Missing history stays empty. The response includes `serverTime` and each monitor’s `nextDue` in Unix milliseconds. The feed caches readings for eight seconds per warm instance. The server clock advances on every request. A due time is a scheduling target, never proof of a new reading. Only the exact pilot entries in `internal/postgres/radar.go` are shared. Protect private checks by keeping them off this list.
+
+HTTP and TCP probes keep their scheduled cadence across probe latency. The worker picks the first future slot and skips missed slots. The existing 30-second cron and available worker capacity determine when due probes actually run. Heartbeats retain their own deadlines.
 
 Authenticated monitor list and detail reads include `visibility` as `private`, `status`, `radar` or `both`. The stored `published` flag selects status page membership. Disabling the page hides both public surfaces. Pausing a monitor removes it from radar. Allow for the public feed cache when changing visibility.
 

@@ -19,7 +19,7 @@ func TestRadarCacheAndPrivacy(t *testing.T) {
 		w := httptest.NewRecorder()
 		h(w, httptest.NewRequest("GET", "/v1/radar?workspace=other", nil))
 		body := w.Body.String()
-		if w.Code != 200 || strings.Contains(body, `"target"`) || strings.Contains(body, `"id"`) || !strings.Contains(body, "Example") {
+		if w.Code != 200 || strings.Contains(body, `"target"`) || strings.Contains(body, `"id"`) || !strings.Contains(body, "Example") || !strings.Contains(body, `"serverTime":`) || !strings.Contains(body, `"nextDue":`) {
 			t.Fatal("unexpected public fields")
 		}
 	}

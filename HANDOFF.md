@@ -1,5 +1,11 @@
 # down bad API handoff
 
+## Live gateway and radar timing
+
+HTTP and TCP probe scheduling advances from the prior due time. A late completion skips missed slots without replaying probes. Heartbeats retain the original deadline logic. Radar adds serverTime and nextDue in Unix milliseconds with an eight-second per-instance cache. Keep the original allowlist and one scheduler.
+
+Go vet and race suites in both modules, disposable TLS PostgreSQL, the isolated scheduled worker test, installer syntax, preview build and runtime preflight passed. Release before the web PR. Production verification pending at PR creation. Check build logs, worker health beyond 90 seconds, and successive public timestamps. No SQL, secret or cron changes. The prior deployment accepts the same data for rollback.
+
 ## Architecture cleanup
 
 The root executable owns startup. Session checks run through identity and workspace keys resolve through the store. Monitor reads consume the authorized scope. The radar feed and authenticated visibility labels share a PostgreSQL predicate. Keep the existing published flag for older clients.
