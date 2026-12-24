@@ -1,0 +1,224 @@
+package agents
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"regexp"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/shady-labs/cockblock-api/internal/apihttp"
+	"github.com/shady-labs/cockblock-api/internal/features"
+	"github.com/shady-labs/cockblock-api/internal/worker"
+)
+
+var (
+	claimKey     = regexp.MustCompile("^Bearer (ovi_[A-Za-z0-9_-]{43})$")
+	reportKey    = regexp.MustCompile("^Bearer (ova_[A-Za-z0-9_-]{43})$")
+	serverID     = regexp.MustCompile("^/v1/servers/([a-f0-9-]+)$")
+	invalidToken = &features.Error{Status: 401, Message: "Invalid agent token."}
+	missing      = &features.Error{Status: 404, Message: "Resource not found."}
+)
+
+func newKey(prefix string) string {
+	var b [32]byte
+	rand.Read(b[:])
+	return prefix + base64.RawURLEncoding.EncodeToString(b[:])
+}
+func hash(key string) string { sum := sha256.Sum256([]byte(key)); return hex.EncodeToString(sum[:]) }
+
+type Server struct{ Pool *pgxpool.Pool }
+
+func (s Server) Serve(w http.ResponseWriter, r *http.Request, slug string) {
+	if err := s.route(w, r, slug); err != nil {
+		var problem *features.Error
+		if !errors.As(err, &problem) {
+			problem = &features.Error{Status: 500, Message: "Unexpected service error."}
+		}
+		if problem.Status == 401 {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="overline"`)
+		}
+		apihttp.JSON(w, problem.Status, object{"error": problem.Message})
+	}
+}
+func (s Server) route(w http.ResponseWriter, r *http.Request, slug string) error {
+	ctx := r.Context()
+	path := r.URL.EscapedPath()
+	if slug == "" {
+		if r.Method != "POST" {
+			return missing
+		}
+		switch path {
+		case "/v1/agent/claim":
+			code := claimKey.FindStringSubmatch(r.Header.Get("Authorization"))
+			denied := &features.Error{Status: 401, Message: "Invalid, expired or already used install code."}
+			if code == nil {
+				return denied
+			}
+			token := newKey("ova_")
+			tag, err := s.Pool.Exec(ctx, "UPDATE overline.servers SET token_hash=$1 WHERE token_hash=$2 AND created>=$3", hash(token), hash(code[1]), time.Now().Add(-15*time.Minute).UnixMilli())
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() != 1 {
+				return denied
+			}
+			apihttp.Text(w, 200, token)
+			return nil
+		case "/v1/agent/report":
+			key := reportKey.FindStringSubmatch(r.Header.Get("Authorization"))
+			if key == nil {
+				return invalidToken
+			}
+			body, e := features.Body(r)
+			if e != nil {
+				return e
+			}
+			data, err := sample(body)
+			if err != nil {
+				return err
+			}
+			err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+				var history []object
+				err := tx.QueryRow(ctx, "SELECT history FROM overline.servers WHERE token_hash=$1 FOR UPDATE", hash(key[1])).Scan(&history)
+				if errors.Is(err, pgx.ErrNoRows) {
+					return invalidToken
+				}
+				if err != nil {
+					return err
+				}
+				now := time.Now().UnixMilli()
+				if n := len(history); n > 0 {
+					prev := history[n-1]
+					stamp, _ := prev["time"].(float64)
+					if now-int64(stamp) < 15000 {
+						return &features.Error{Status: 429, Message: "Report too frequent."}
+					}
+					if services, ok := prev["services"].(object); ok {
+						delete(services, "containers")
+					}
+					history = history[max(0, n-59):]
+				}
+				data["time"] = now
+				raw, err := json.Marshal(append(history, data))
+				if err != nil {
+					return err
+				}
+				_, err = tx.Exec(ctx, "UPDATE overline.servers SET history=$2::jsonb WHERE token_hash=$1", hash(key[1]), string(raw))
+				return err
+			})
+			if err != nil {
+				return err
+			}
+			apihttp.JSON(w, 204, nil)
+			return nil
+		}
+		return missing
+	}
+	if path == "/v1/servers" && r.Method == "GET" {
+		rows, err := s.Pool.Query(ctx, "SELECT id,name,history FROM overline.servers WHERE workspace=$1 ORDER BY created,id", slug)
+		if err != nil {
+			return err
+		}
+		now := time.Now().UnixMilli()
+		items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (object, error) {
+			var id, name string
+			var history []json.RawMessage
+			if err := row.Scan(&id, &name, &history); err != nil {
+				return nil, err
+			}
+			state, err := serverState(history, now)
+			return object{"id": id, "name": name, "history": history, "state": state}, err
+		})
+		if err != nil {
+			return err
+		}
+		apihttp.JSON(w, 200, object{"items": items})
+		return nil
+	}
+	if path == "/v1/servers" && r.Method == "POST" {
+		body, e := features.Body(r)
+		if e != nil {
+			return e
+		}
+		name, e := features.Text(body["name"], "name", 64, false)
+		if e != nil {
+			return e
+		}
+		id := uuid.NewString()
+		prefix, field := "ova_", "token"
+		if body["install"] == true {
+			prefix, field = "ovi_", "code"
+		}
+		key := newKey(prefix)
+		err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
+			var enabled bool
+			var limit, count int
+			if err := tx.QueryRow(ctx, "SELECT agent_signup,server_limit FROM overline.workspaces WHERE slug=$1 FOR UPDATE", slug).Scan(&enabled, &limit); err != nil {
+				return err
+			}
+			if !enabled {
+				return &features.Error{Status: 403, Message: "Agent enrollment is disabled."}
+			}
+			if err := tx.QueryRow(ctx, "SELECT count(*) FROM overline.servers WHERE workspace=$1", slug).Scan(&count); err != nil {
+				return err
+			}
+			if count >= limit {
+				return &features.Error{Status: 409, Message: "This workspace has reached its server limit."}
+			}
+			_, err := tx.Exec(ctx, "INSERT INTO overline.servers(workspace,id,name,token_hash,created) VALUES ($1,$2,$3,$4,$5)", slug, id, name, hash(key), time.Now().UnixMilli())
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		apihttp.JSON(w, 201, object{"id": id, "name": name, field: key})
+		return nil
+	}
+	if m := serverID.FindStringSubmatch(path); m != nil && r.Method == "DELETE" {
+		tag, err := s.Pool.Exec(ctx, "DELETE FROM overline.servers WHERE workspace=$1 AND id=$2", slug, m[1])
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return missing
+		}
+		apihttp.JSON(w, 204, nil)
+		return nil
+	}
+	return missing
+}
+func serverState(history []json.RawMessage, now int64) (string, error) {
+	if len(history) == 0 {
+		return "pending", nil
+	}
+	last := history[len(history)-1]
+	var m struct {
+		Time                                    int64
+		CPU, Memory, MemoryUsed, Disk, DiskUsed float64
+	}
+	if err := json.Unmarshal(last, &m); err != nil {
+		return "", err
+	}
+	if now-m.Time > 90000 {
+		return "offline", nil
+	}
+	if m.CPU >= 90 || m.MemoryUsed/m.Memory >= .9 || m.DiskUsed/m.Disk >= .9 {
+		return "warning", nil
+	}
+	issues, err := worker.Issues(last)
+	if err != nil {
+		return "", err
+	}
+	if len(issues) > 0 {
+		return "attention", nil
+	}
+	return "online", nil
+}

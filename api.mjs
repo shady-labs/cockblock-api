@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { installer } from './scripts/installer.mjs';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runtimeStorage, sqliteStorage } from './src/database/runtime.mjs';
@@ -11,16 +11,6 @@ import { alerts } from './src/modules/alerts/routes.mjs';
 import { incidents } from './src/modules/incidents/routes.mjs';
 import { statusPage } from './src/modules/status-pages/routes.mjs';
 export { serverState } from './src/modules/infrastructure/routes.mjs';
-
-// Serve only the required build inputs, with no repository credentials or host config.
-const installer = readFileSync(new URL('./agent/install.sh', import.meta.url), 'utf8')
-  .replace('# BUILD_INPUTS', () => [
-    ['Dockerfile', readFileSync(new URL('./agent/Dockerfile', import.meta.url), 'utf8')],
-    ['go.mod', readFileSync(new URL('./agent/go.mod', import.meta.url), 'utf8')],
-    ['report.go', readFileSync(new URL('./agent/report.go', import.meta.url), 'utf8')],
-    ['services.go', readFileSync(new URL('./agent/services.go', import.meta.url), 'utf8')],
-    ['main.go', readFileSync(new URL('./agent/main.go', import.meta.url), 'utf8')]
-  ].map(([name, source]) => `cat > "$build/${name}" <<'OVERLINE_EOF'\n${source}\nOVERLINE_EOF`).join('\n'));
 
 export function createRequestHandler(storage = sqliteStorage(), { accountWorkspace } = {}) {
   const { registry, workspace } = storage;

@@ -19,7 +19,9 @@ func DashboardJSON(w http.ResponseWriter, status int, body any) {
 }
 
 func writeJSON(w http.ResponseWriter, status int, body any, policy string) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if policy != privatePolicy || status != http.StatusNoContent {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
@@ -28,4 +30,15 @@ func writeJSON(w http.ResponseWriter, status int, body any, policy string) {
 	if status != http.StatusNoContent {
 		_ = json.NewEncoder(w).Encode(body)
 	}
+}
+
+// Text writes installer scripts and opaque agent tokens without JSON encoding.
+func Text(w http.ResponseWriter, status int, value string) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Content-Security-Policy", publicPolicy)
+	w.WriteHeader(status)
+	_, _ = w.Write([]byte(value))
 }
