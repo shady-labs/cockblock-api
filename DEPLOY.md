@@ -1,6 +1,6 @@
 # Overline API deployment
 
-Use a dedicated API project. The existing combined pilot stays online until a separate cutover. Point the web gateway to this API’s HTTPS origin. Set `OVERLINE_APP_ORIGIN` here to the exact stable **web** origin for browser cookies, passkeys and CSRF checks. Keep database logins and the scheduler token on the API only.
+Use a dedicated API project. For the live pilot follow [the current routing guide](RELEASING.md#live-pilot-routing). Point the web gateway to this API’s HTTPS origin. Set `OVERLINE_APP_ORIGIN` here to the exact stable **web** origin for browser cookies, passkeys and CSRF checks. Keep database logins and the scheduler token on the API only.
 
 ## 1. Set up the database
 
@@ -19,7 +19,7 @@ The migration creates an **overline** schema. The application uses a server-side
 
 ## 2. Deploy the API
 
-Use Node.js 24 and the Express preset in a new Vercel project. See [release setup](RELEASING.md). Do not overwrite the existing combined project with the API alone. Deploy the compatible API before switching the frontend. Verify the web origin, operator login and API health together. Keep the previous project available for rollback. During cutover redirect the existing scheduler once to the API’s protected endpoint. Never run two Cron schedules on one database.
+Use Node.js 24 and the Express preset in a new Vercel project. See [release setup](RELEASING.md). Do not overwrite the existing combined project with the API alone. Deploy the compatible API before switching the frontend. Verify the web origin, operator login and API health together. Keep the previous project available for rollback. Route the existing scheduler to the protected API endpoint through the stable pilot hostname. Never run two Cron schedules on one database.
 
 For a new installation, configure the production environment variables from step 1 and add its scheduler in the Supabase SQL Editor after the HTTPS deployment responds. Replace **your-project.vercel.app** with the exact production hostname.
 
