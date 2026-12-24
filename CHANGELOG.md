@@ -4,6 +4,8 @@
 
 ### Go runtime
 
+- Compile from Vercel source archives without a local Git directory.
+
 - Serve the PostgreSQL API, scheduled monitoring, webhook delivery, browser accounts, admin and agent traffic from Go.
 - Keep the existing production migration check and add a restricted-role preflight. No schema migration is needed.
 - Add Node comparison suites and Chrome passkey cutover tests. Preserve the existing agent installer and credential formats.

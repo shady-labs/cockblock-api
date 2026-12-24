@@ -10,7 +10,7 @@ Use Go 1.25 with a migrated PostgreSQL database. Set `OVERLINE_DATABASE_URL` and
 PORT=4388 OVERLINE_LOCAL_WORKER=1 go run .
 ```
 
-Without that flag Go listens on port 4390 by default and does not start a polling worker. On Vercel the existing Supabase schedule calls the protected tick endpoint. See the [Go verification guide](docs/go-migration.md), [handoff](HANDOFF.md) and [release guide](RELEASING.md).
+Without that flag Go listens on port 4390 by default and does not start a polling worker. On Vercel the existing Supabase schedule calls the protected tick endpoint. The Vercel build records source provenance through the deployment SHA and works without a Git checkout. See the [Go verification guide](docs/go-migration.md), [handoff](HANDOFF.md) and [release guide](RELEASING.md).
 
 ## Node compatibility and local SQLite
 

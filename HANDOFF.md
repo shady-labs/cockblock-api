@@ -12,7 +12,7 @@ The [migration guide](docs/go-migration.md) covers service ownership, test prere
 
 Node and Go matched 35 API checks in both cookie modes plus 39 feature cases. PostgreSQL fixtures exercised tenant isolation, quota races, transactions, leases, webhook retries and admin roles. Chrome virtual authenticators verified Node and Go registration and login across a cutover, including ML-DSA-44 and ES256. A real macOS agent reported to an isolated listener. Windows and Linux payloads were exercised with fixtures. Go vet, race suites, Node tests and Linux compilation passed.
 
-Before rollout verify the Vercel preview. On merge confirm the production commit, guarded migrations and read-only runtime preflight. Check worker freshness beyond the 90-second window. The prior Node deployment at commit `0622116` is the rollback target. The local tests never use the pilot database.
+The initial preview lost its Git metadata through .vercelignore. The build now disables VCS stamping. Verify the new Vercel preview using the deployment SHA. On merge confirm the production commit, guarded migrations and read-only runtime preflight. Check worker freshness beyond the 90-second window. The prior Node deployment at commit `0622116` is the rollback target. The local tests never use the pilot database.
 
 ## History, checks and rollout
 
