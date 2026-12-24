@@ -3,6 +3,11 @@ package identity
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/fxamacker/cbor/v2"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
@@ -154,6 +160,66 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 			t.Fatal("challenge reused")
 		}
 	}
+	// Simulate a discoverable ES256 credential with user verification and no attestation.
+	t.Run("passkey", func(t *testing.T) {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		encode := base64.RawURLEncoding.EncodeToString
+		id := make([]byte, 32)
+		rand.Read(id)
+		rp := sha256.Sum256([]byte("browser.example"))
+		client := func(kind string, options object) []byte {
+			b, e := json.Marshal(object{"type": "webauthn." + kind, "challenge": options["challenge"], "origin": origin})
+			if e != nil {
+				t.Fatal(e)
+			}
+			return b
+		}
+		credential := func(response object) object {
+			return object{"id": encode(id), "rawId": encode(id), "type": "public-key", "response": response}
+		}
+		opts := request("", "/app/auth/register/options", object{"name": "Passkey", "handle": "pk" + prefix}, 200)
+		data := parse(opts)
+		user := data["user"].(object)["id"]
+		cose, e := cbor.Marshal(map[int]any{1: 2, 3: -7, -1: 1, -2: key.X.FillBytes(make([]byte, 32)), -3: key.Y.FillBytes(make([]byte, 32))})
+		if e != nil {
+			t.Fatal(e)
+		}
+		auth := append(rp[:], 0x45, 0, 0, 0, 0)
+		auth = append(auth, make([]byte, 16)...)
+		auth = append(auth, 0, 32)
+		auth = append(auth, id...)
+		auth = append(auth, cose...)
+		att, e := cbor.Marshal(object{"fmt": "none", "attStmt": object{}, "authData": auth})
+		if e != nil {
+			t.Fatal(e)
+		}
+		created := request("", "/app/auth/register/verify", credential(object{"clientDataJSON": encode(client("create", data)), "attestationObject": encode(att)}), 201, opts.Result().Cookies()[0])
+		session := parse(request(created.Result().Cookies()[0].Value, "/app/auth/session", nil, 200))
+		slug := session["workspace"].(object)["slug"]
+		defer exec("DELETE FROM overline.workspaces WHERE slug=$1", slug)
+		defer exec("DELETE FROM overline.app_users WHERE handle=$1", "pk"+prefix)
+		for _, status := range []int{401, 200} {
+			login := request("", "/app/auth/login/options", object{}, 200)
+			c := client("get", parse(login))
+			hash := sha256.Sum256(c)
+			flags := append(rp[:], 5, 0, 0, 0, 1)
+			signed := sha256.Sum256(append(flags, hash[:]...))
+			sig, e := ecdsa.SignASN1(rand.Reader, key, signed[:])
+			if e != nil {
+				t.Fatal(e)
+			}
+			if status == 401 {
+				sig[len(sig)-1] ^= 1
+			}
+			body := credential(object{"clientDataJSON": encode(c), "authenticatorData": encode(flags), "signature": encode(sig), "userHandle": user})
+			cookie := login.Result().Cookies()[0]
+			request("", "/app/auth/login/verify", body, status, cookie)
+			request("", "/app/auth/login/verify", body, 400, cookie)
+		}
+	})
 	request(ownerToken, "/app/auth/workspace/select", object{"slug": subject}, 404)
 	request(ownerToken, "/app/auth/workspace/link", object{"key": workspaceToken}, 200)
 	request(userToken, "/app/auth/workspace/link", object{"key": workspaceToken}, 409)

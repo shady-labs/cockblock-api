@@ -10,83 +10,50 @@ Use Go 1.25 with a migrated PostgreSQL database. Set `OVERLINE_DATABASE_URL` and
 PORT=4388 OVERLINE_LOCAL_WORKER=1 go run .
 ```
 
-Without that flag Go listens on port 4390 by default and does not start a polling worker. On Vercel the existing Supabase schedule calls the protected tick endpoint. The Vercel build records source provenance through the deployment SHA and works without a Git checkout. See the [Go verification guide](docs/go-migration.md), [handoff](HANDOFF.md) and [release guide](RELEASING.md).
+PORT defaults to 4390. Polling is opt-in. On Vercel the existing Supabase schedule calls the protected tick endpoint. The Vercel build records source provenance through the deployment SHA and works without a Git checkout. See the [Go verification guide](docs/go-migration.md), [handoff](HANDOFF.md) and [release guide](RELEASING.md).
 
-## Node compatibility and local SQLite
+## Local operations
 
-Use Node.js 24 and Go 1.25. For a local SQLite workspace run
+Use a dedicated TLS PostgreSQL database with the [required schema and grants](DEPLOY.md). Local SQLite support has been retired. Existing database files are left untouched and are never imported automatically. Export the settings in .env.example in your shell. Keep secrets out of source control.
 
-```sh
-npm ci --ignore-scripts
-npm test
-go -C agent test -race ./...
-npm start
-```
+    go run ./cmd/provision create acme "Acme"
+    go run ./cmd/provision rotate acme
 
-Visit [health](http://127.0.0.1:4388/health). Run `npm run provision -- create acme "Acme"` in a second terminal. Store the returned workspace key privately and use it as a bearer token for `/v1`. The SQLite mode supports the API, checks and status data. Passkeys, admin and dashboard sessions require PostgreSQL.
+Each command prints a workspace key once. Store it privately and send it as a bearer token for /v1 requests. Rotation invalidates the previous key immediately.
 
-For the full stack follow [database setup](DEPLOY.md). Copy `.env.example` to `.env.local`, set the restricted runtime connection, CA and web origin, then run `node --env-file=.env.local start.mjs`. The default browser origin is `http://localhost:3000`. Run the web project separately. The combined local launcher runs the worker. The separate `npm run api` and `npm run worker` commands support API-only installations. Use a single scheduler per installation.
+Alternatively, run **docker compose up --build** with a database reachable from the container. Compose runs the API and worker in a single unprivileged container on 127.0.0.1:4388. Only use a dedicated database without Cron. The web client runs separately.
 
 ## Repository structure
 
-```text
-cockblock-api/
-├── main.go and cmd/api-go/       # Go HTTP server entry points
+~~~text
+.
+├── main.go                  Go HTTP service and optional local worker
+├── cmd/
+│   ├── api-go/              Alternate API entry point
+│   ├── build/               Installer packaging, migration checks and preflight
+│   ├── provision/           Create a workspace or rotate its API key
+│   ├── smoke/               Read-only release checks
+│   └── verify/              Disposable deployment-check workspace test
 ├── internal/
-│   ├── service/                  # Dispatch, readiness checks and scheduler wiring
-│   ├── identity/                 # Passkeys, sessions, workspace access and admin
-│   ├── agents/                   # Enrollment, inventory and host reports
-│   ├── features/                 # Scoped monitor, status, incident and alert operations
-│   ├── apihttp/, monitorapi/, publicapi/  # HTTP contracts
-│   ├── postgres/                 # Verified pool and repositories
-│   └── worker/, network/, outbox/ # Checks and durable delivery
-├── docs/go-migration.md          # Parity checks and cutover guide
-├── src/
-│   ├── index.mjs                    # Original Express service for rollback
-│   ├── modules/                     # Feature routes and services
-│   │   ├── admin/                   # routes.mjs, service.mjs
-│   │   ├── alerts/                  # routes.mjs
-│   │   ├── audit/                   # writer.mjs
-│   │   ├── auth/                    # routes.mjs, service.mjs
-│   │   ├── incidents/               # routes.mjs
-│   │   ├── infrastructure/          # alerts.mjs, routes.mjs
-│   │   ├── monitors/                # routes.mjs
-│   │   ├── status-pages/            # routes.mjs
-│   │   ├── users/                   # access.mjs
-│   │   └── workspaces/              # routes.mjs
-│   ├── database/
-│   │   ├── runtime.mjs              # Storage selection
-│   │   ├── postgres/                # Driver, queries, registry and public status data
-│   │   └── sqlite/                  # Local storage
-│   ├── workers/                     # Scheduler, monitor checks and notification retries
-│   ├── lib/
-│   │   └── http.mjs                 # HTTP responses and request validation
-│   └── network.mjs                  # Network probes and webhook delivery
-├── agent/                           # Cross-platform agent
-│   ├── main.go                      # Linux host metrics
-│   ├── desktop.go                   # Native Windows and macOS metrics
-│   ├── install_desktop.go           # User installation and enrollment
-│   ├── start_windows.go             # Windows service registration and lifecycle
-│   ├── start_darwin.go              # macOS LaunchAgent
-│   ├── report.go                    # Shared report format and transport
-│   ├── services.go                  # Docker inventory and private checks
-│   ├── install.sh                   # One-line installation
-│   ├── Dockerfile                   # Agent image
-│   └── README.md                    # Setup and troubleshooting
-├── supabase/
-│   ├── migrations/                  # Ordered SQL migrations
-│   ├── baseline.sha256              # Checksums for migrations 001–008
-│   ├── setup-migrator.sql           # One-time migration role and ledger setup
-│   └── pilot.sql                    # Initial pilot setup
-├── api.mjs                          # API routing, installer and heartbeat endpoints
-├── start.mjs                        # Local API and worker launcher
-├── provision.mjs                    # Workspace provisioning and key rotation
-├── scripts/                         # Migration runner and release checks
-├── tests/                           # Account, migration and service tests
-├── .github/                         # Contribution templates, code owners and Dependabot
-├── .env.example                     # Local configuration template
-└── HANDOFF.md                       # Project state and next steps
-```
+│   ├── service/             Router and server lifecycle
+│   ├── apihttp/             HTTP response helpers
+│   ├── identity/            Passkeys, workspaces and administration
+│   ├── agents/              Enrollment and metrics ingestion
+│   ├── features/            Monitor, incident, status and webhook operations
+│   ├── monitorapi/          Monitor queries
+│   ├── publicapi/           Health, public snapshots and heartbeat ingestion
+│   ├── postgres/            Verified TLS pool and data access
+│   ├── network/             Destination rules and probe transport
+│   ├── worker/              Scheduled monitoring and alerts
+│   └── outbox/              Webhook dispatch
+├── agent/                   Separate Go module for Linux, Windows and macOS
+├── scripts/                 Desktop agent packaging
+├── supabase/                SQL history, grants and migration baseline
+├── docs/                    Verification and rollout guide
+├── Dockerfile               Static Go server image
+├── compose.yml              Local API with polling
+└── vercel.json              Native Go deployment
+~~~
 
 ## API reference
 

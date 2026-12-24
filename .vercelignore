@@ -3,7 +3,6 @@
 *.key
 .git/
 .github/
-node_modules/
 coverage/
 tests/
 *.md

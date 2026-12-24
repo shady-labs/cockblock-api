@@ -1,11 +1,14 @@
+FROM golang:1.25-alpine AS build
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go run -buildvcs=false ./cmd/build
 
-FROM node:24-bookworm-slim
-WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-COPY --chown=node:node . .
-RUN mkdir -p /app/data && chown node:node /app/data
-USER node
-ENV OVERLINE_DATA=/app/data
-ENV OVERLINE_HOST=0.0.0.0
-CMD ["node", "start.mjs"]
+FROM scratch
+COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
+COPY --from=build /src/server /server
+USER 65532:65532
+ENV OVERLINE_HOST=0.0.0.0 PORT=4388
+EXPOSE 4388
+ENTRYPOINT ["/server"]

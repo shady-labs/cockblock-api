@@ -1,6 +1,6 @@
 # Go service and cutover checks
 
-The PostgreSQL HTTP service and worker share a bounded pgx pool and the existing schema. `main.go` and `cmd/api-go` both call `internal/service.Main`. The browser origin, workspace keys, agent token hashes, public page URLs, Cron URL and owner function stay in place. The Node application remains a compatibility reference and supports the separate SQLite workflow. Node also runs the build-time migration guard.
+The PostgreSQL HTTP service and worker share a bounded pgx pool and the existing schema. `main.go` and `cmd/api-go` both call `internal/service.Main`. The browser origin, workspace keys, agent token hashes, public page URLs, Cron URL and owner function stay in place.
 
 ## Request boundaries
 
@@ -12,33 +12,27 @@ The PostgreSQL HTTP service and worker share a bounded pgx pool and the existing
 
 ## Verification
 
-Use Node 24, Go 1.25, Chrome and disposable TLS PostgreSQL databases named `cockblock_go_test…` on loopback. Apply migrations 001–008 in order and reproduce the restricted grants in `supabase/pilot.sql` without the hosted Cron or Vault setup. Set `OVERLINE_GO_TEST_DATABASE_URL` for the restricted role and `OVERLINE_DATABASE_CA` for the test CA. Set `TEST_ADMIN_URL` for the same local database to seed synthetic admin fixtures. Keep the test secrets out of Git.
+Use Go 1.25. Run from the backend root. The SQL tests skip when their connection settings are absent.
 
-```sh
-npm ci --ignore-scripts
-npm test
+~~~sh
 go vet ./...
-go test -race -count=1 ./...
+go test -race -count=1 -p 1 ./...
 go -C agent vet ./...
-go -C agent test -race ./...
+go -C agent test -race -count=1 ./...
 sh -n agent/install.sh
-VERCEL_ENV=preview VERCEL_OUTPUT_FILE=/tmp/cockblock-api-go node scripts/build-go.mjs
-node scripts/verify-go-contract.mjs /tmp/cockblock-api-go
-OVERLINE_APP_ORIGIN=https://localhost:3443 OVERLINE_TICK_SECRET=local-only node scripts/verify-go-contract.mjs /tmp/cockblock-api-go
-node scripts/verify-go-passkeys.mjs /tmp/cockblock-api-go
-```
+VERCEL_ENV=preview VERCEL_OUTPUT_FILE=/tmp/cockblock-api-go go run -buildvcs=false ./cmd/build
+~~~
 
-Run the two commands below **separately on empty test databases**. They can schedule work across every tenant. The agent script takes an optional local macOS agent binary as a second argument to capture a live sample with a temporary home. No login item is installed.
+For integration tests use a disposable loopback TLS PostgreSQL database named cockblock_go_test with migrations 001–008. Create overline_runtime, apply the grants and permissions block from supabase/pilot.sql, then apply supabase/setup-migrator.sql with an empty release ledger. Use temporary local passwords. Omit hosted Vault and Cron. Set OVERLINE_DATABASE_CA to the test CA. Set OVERLINE_GO_TEST_DATABASE_URL to the restricted role URL, TEST_ADMIN_URL to the local fixture administrator and TEST_MIGRATOR_URL to the local overline_migrator login on 127.0.0.1. Use the same disposable database for all three. Never share credentials with previews.
 
-```sh
-OVERLINE_GO_TEST_WORKER_ONLY=1 go test -race -count=1 ./internal/worker
-node scripts/verify-go-agent.mjs /tmp/cockblock-api-go
-```
+Run the suite above and then run the following command alone on the empty test database. This test schedules work across tenants.
 
-The HTTP suite compares 35 cases and heartbeat writes in both cookie modes. The feature differential test compares 39 additional cases. Chrome exercises registration and login across releases, including in-flight challenges, session reuse, rejection of altered signatures, replay, logout and audited visits. Worker tests use simulated probes, DNS and senders. Check real scheduled execution after promotion.
+    OVERLINE_GO_TEST_WORKER_ONLY=1 go test -race -count=1 ./internal/worker
+
+The suite checks 39 normalized feature responses and status codes, passkey registration and login with a synthetic ES256 credential, admin access, key rotation, agent claims, reporting and revocation, public visibility, worker leases and migration rollback. Webhook tests use synthetic transports. For deployment verification see [the operator guide](../DEPLOY.md).
 
 ## Deployment and rollback
 
-The Vercel Go build compiles the Linux server and embeds the allowlisted agent installer. `scripts/build-go.mjs` runs the existing guarded migration hook after compilation. Production runs the compiled server with `--check-runtime` to verify the configured origin, verified TLS and role privileges without starting a worker or modifying data. Any failure blocks promotion. A preview without an isolated database serves discovery and the installer and returns 503 for database routes. Never copy production credentials into a preview.
+The Vercel Go build compiles the Linux server and embeds the allowlisted agent installer. `go run -buildvcs=false ./cmd/build` runs the existing guarded migration hook after compilation. Production runs the compiled server with `--check-runtime` to verify the configured origin, verified TLS and role privileges without starting a worker or modifying data. Any failure blocks promotion. A preview without an isolated database serves discovery and the installer and returns 503 for database routes. Never copy production credentials into a preview.
 
 Keep a single Supabase Cron posting to the same protected endpoint every 30 seconds. Do not set `OVERLINE_LOCAL_WORKER` on Vercel. Verify the preview build and installer, then check the production Git SHA, migration log, runtime preflight, signed-out session, admin redirect, public status feed and health over at least 90 seconds. For a regression restore the previous ready API deployment using Vercel rollback. Preserve the existing database, pilot router and scheduler. See [release instructions](../RELEASING.md).
