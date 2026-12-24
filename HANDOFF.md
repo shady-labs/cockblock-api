@@ -27,3 +27,5 @@ Verified both GitHub repos by cloning master into separate local folders. Each h
 Vercel builds `master` pushes and merges for production in `team-shady/cockblock-api`. Other branches get preview URLs. Keep `OVERLINE_API_CD` unset to avoid duplicate releases. GitHub Actions checks run independently and do not gate native builds. Native builds do not run migrations or move the scheduler. Configure a separate preview database and app origin before testing authenticated requests. Keep pilot credentials out of previews.
 
 The [README directory tree](README.md#repository-structure) was checked against tracked paths. Update it when moving components. This documentation update requires no deployment.
+
+Git pushes triggered builds independently of Actions. A ready API build still requires a successful /health check against configured PostgreSQL before cutover. The first branch build on the empty project targeted production, so verify the target before relying on preview isolation.
