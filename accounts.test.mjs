@@ -104,6 +104,15 @@ test('passkeys create isolated workspaces and let an owner manage monitors, aler
     return { session, device };
   }
 
+  const home = await fetch(base + '/', { headers: { Accept: 'text/html' } });
+  assert.equal(home.status, 200);
+  assert.match(home.headers.get('vary'), /Accept/);
+  assert.match(await home.text(), /Try live demo/);
+  assert.equal((await request('/')).result.service, 'Overline');
+  const demo = await fetch(base + '/demo');
+  assert.match(demo.headers.get('content-security-policy'), /connect-src 'none'/);
+  assert.match(await demo.text(), /<body data-demo>/);
+  assert.equal(demo.headers.get('set-cookie'), null);
   assert.match((await request('/app')).result, /Create your workspace/);
   await request('/app/api/monitors', { status: 401 });
   await request('/app/auth/register/options', {

@@ -11,6 +11,10 @@ import {
 import { createRequestHandler } from './api.mjs';
 
 const assets = {
+  home: readFileSync(new URL('./app/home.html', import.meta.url), 'utf8'),
+  homeCss: readFileSync(new URL('./app/home.css', import.meta.url), 'utf8'),
+  homeJs: readFileSync(new URL('./app/home.mjs', import.meta.url), 'utf8'),
+  demo: readFileSync(new URL('./app/demo.mjs', import.meta.url), 'utf8'),
   docs: helpPage('Documentation', readFileSync(new URL('./app/docs.html', import.meta.url), 'utf8')),
   changelog: helpPage('Changelog', readFileSync(new URL('./app/changelog.html', import.meta.url), 'utf8')),
   html: readFileSync(new URL('./app/index.html', import.meta.url), 'utf8'),
@@ -34,7 +38,7 @@ function helpPage(title, content) {
 </head>
 <body class="guide">
   <header>
-    <a href="/app" class="brand"><span class="brand-mark" aria-hidden="true"></span>Overline</a>
+    <a href="/" class="brand"><span class="brand-mark" aria-hidden="true"></span>Overline</a>
     <nav><a href="/docs">Documentation</a><a href="/changelog">Changelog</a></nav>
     <a href="/app" class="button primary">Open app ↗</a>
   </header>
@@ -135,6 +139,15 @@ export function installDashboard(app, storage, configuredOrigin = process.env.OV
     res.json(options);
   }
 
+  app.get('/', (req, res, next) => {
+    res.vary('Accept');
+    if (!req.get('accept')?.includes('text/html')) return next();
+    privateHeaders(req, res, () => res.type('html').send(assets.home));
+  });
+  app.get('/demo', privateHeaders, (_req, res) => {
+    res.set('Content-Security-Policy', res.get('Content-Security-Policy') + "; connect-src 'none'");
+    res.type('html').send(assets.html.replace('<body>', '<body data-demo>').replace('Overline · Workspace', 'Overline · Interactive demo'));
+  });
   app.get('/docs', privateHeaders, (_req, res) => res.type('html').send(assets.docs));
   app.get('/changelog', privateHeaders, (_req, res) => res.type('html').send(assets.changelog));
   app.use('/app', privateHeaders);
@@ -145,6 +158,9 @@ export function installDashboard(app, storage, configuredOrigin = process.env.OV
     }
     res.type('html').send(assets.html);
   });
+  app.get('/app/home.css', (_req, res) => res.type('css').send(assets.homeCss));
+  app.get('/app/home.mjs', (_req, res) => res.type('js').send(assets.homeJs));
+  app.get('/app/demo.mjs', (_req, res) => res.type('js').send(assets.demo));
   app.get('/app/app.css', (_req, res) => res.type('css').send(assets.css));
   app.get('/app/appearance.js', (_req, res) => res.type('js').send(assets.appearance));
   app.get('/app/trace.mjs', (_req, res) => res.type('js').send(assets.trace));
