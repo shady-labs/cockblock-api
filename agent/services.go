@@ -85,10 +85,10 @@ func parseCheck(line string) (serviceCheck, error) {
 	return c, nil
 }
 
-func (c *serviceCheck) run() {
+func (c *serviceCheck) run(ctx context.Context) {
 	start := time.Now()
 	defer func() { c.Latency = time.Since(start).Milliseconds() }()
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 	if c.Type == "tcp" {
 		conn, err := (&net.Dialer{}).DialContext(ctx, "tcp", c.target)
@@ -112,6 +112,10 @@ func (c *serviceCheck) run() {
 }
 
 func collectServices(dir string) services {
+	return collectServicesContext(context.Background(), dir, true)
+}
+
+func collectServicesContext(ctx context.Context, dir string, dockerSnapshot bool) services {
 	s := services{Checks: []serviceCheck{}, Containers: []containerStatus{}, Docker: "off", Config: "ok"}
 	if f, err := os.Open(filepath.Join(dir, "checks")); err == nil {
 		defer f.Close()
@@ -139,8 +143,16 @@ func collectServices(dir string) services {
 	var wg sync.WaitGroup
 	for i := range s.Checks {
 		wg.Add(1)
-		go func() { defer wg.Done(); s.Checks[i].run() }()
+		go func() { defer wg.Done(); s.Checks[i].run(ctx) }()
 	}
+	if dockerSnapshot {
+		readDockerSnapshot(dir, &s)
+	}
+	wg.Wait()
+	return s
+}
+
+func readDockerSnapshot(dir string, s *services) {
 	if f, err := os.Open(filepath.Join(dir, "docker")); err == nil {
 		defer f.Close()
 		s.Docker = "ok"
@@ -175,6 +187,4 @@ func collectServices(dir string) services {
 	} else if !os.IsNotExist(err) {
 		s.Docker = "invalid"
 	}
-	wg.Wait()
-	return s
 }

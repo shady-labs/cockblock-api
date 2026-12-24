@@ -5,7 +5,6 @@ package main
 import (
 	"context"
 	"errors"
-	"log"
 	"net/http"
 	"os"
 	"os/exec"
@@ -82,17 +81,17 @@ func measure(before, after reading, volume string) (sample, error) {
 	return s, nil
 }
 
-func desktopServices(dir string, docker bool) services {
-	if !docker {
-		return collectServices(dir)
+func desktopServices(ctx context.Context, dir string, docker bool) services {
+	if runtime.GOOS == "windows" || !docker {
+		return collectServicesContext(ctx, dir, false)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
+	dockerContext, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
-	data, err := exec.CommandContext(ctx, "docker", "ps", "-a", "--format", "{{.Names}}\\t{{.State}}\\t{{.Status}}").Output()
+	data, err := exec.CommandContext(dockerContext, "docker", "ps", "-a", "--format", "{{.Names}}\\t{{.State}}\\t{{.Status}}").Output()
 	if err == nil {
 		err = os.WriteFile(filepath.Join(dir, "docker"), data, 0600)
 	}
-	result := collectServices(dir)
+	result := collectServicesContext(ctx, dir, true)
 	if err != nil {
 		result.Docker = "stale"
 		result.Containers = []containerStatus{}
@@ -102,29 +101,34 @@ func desktopServices(dir string, docker bool) services {
 
 var client = &http.Client{Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
-func run(dir string, c config) {
-	log.Print("Down Bad agent running. Reports every 30 seconds.")
+func run(ctx context.Context, dir string, c config, logError func(error)) {
 	var previous reading
-	for {
+	for ctx.Err() == nil {
 		started := time.Now()
+		next := started.Add(30 * time.Second)
 		current, err := readCounters()
-		if err == nil && previous.at.IsZero() {
-			previous = current
-			time.Sleep(time.Second)
-			continue
-		}
 		if err == nil {
-			var s sample
-			s, err = measure(previous, current, dir)
-			previous = current
-			if err == nil {
-				s.Services = desktopServices(dir, c.Docker)
-				err = report(client, c.Origin+"/v1/agent/report", c.Token, s)
+			if previous.at.IsZero() {
+				next = started.Add(time.Second)
+			} else {
+				var s sample
+				s, err = measure(previous, current, dir)
+				if err == nil {
+					s.Services = desktopServices(ctx, dir, c.Docker)
+					err = report(ctx, client, c.Origin+"/v1/agent/report", c.Token, s)
+				}
 			}
+			previous = current
 		}
-		if err != nil {
-			log.Print(err)
+		if err != nil && ctx.Err() == nil {
+			logError(err)
 		}
-		time.Sleep(max(time.Second, time.Until(started.Add(30*time.Second))))
+		timer := time.NewTimer(max(time.Second, time.Until(next)))
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
 	}
 }

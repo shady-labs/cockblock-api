@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -83,19 +84,7 @@ func claim(e enrollment) (config, error) {
 	return config{e.Origin, e.Docker, string(raw)}, nil
 }
 
-func install(dir string, e enrollment) error {
-	if err := os.MkdirAll(filepath.Dir(dir), 0700); err != nil {
-		return err
-	}
-	if err := os.Mkdir(dir, 0700); err != nil {
-		return fmt.Errorf("cannot create %s. If already installed, use start or uninstall before reinstalling: %w", dir, err)
-	}
-	keep := false
-	defer func() {
-		if !keep {
-			os.RemoveAll(dir)
-		}
-	}()
+func writeInstall(dir string, e enrollment) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -123,12 +112,25 @@ func install(dir string, e enrollment) error {
 	if err != nil {
 		return err
 	}
-	if err = os.WriteFile(filepath.Join(dir, "agent.json"), raw, 0600); err != nil {
-		return err
+	return os.WriteFile(filepath.Join(dir, "agent.json"), raw, 0600)
+}
+
+func loadConfig(dir string) (config, error) {
+	data, err := os.ReadFile(filepath.Join(dir, "agent.json"))
+	var c config
+	if err != nil || json.Unmarshal(data, &c) != nil || !validOrigin(c.Origin) || !regexp.MustCompile("^ova_[A-Za-z0-9_-]{43}$").MatchString(c.Token) {
+		return config{}, errors.New("missing or invalid Down Bad configuration")
 	}
-	keep = true
-	fmt.Println("Installed Down Bad in", dir)
-	return start(dir)
+	return c, nil
+}
+
+func removeLocalConfig(dir string) error {
+	for _, file := range []string{"agent.json", "checks", "docker"} {
+		if err := os.Remove(filepath.Join(dir, file)); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
+	return nil
 }
 
 func main() {
@@ -148,31 +150,24 @@ func main() {
 			err = install(dir, e)
 		}
 	case "run":
-		data, readErr := os.ReadFile(filepath.Join(dir, "agent.json"))
 		var c config
-		if readErr != nil || json.Unmarshal(data, &c) != nil || !validOrigin(c.Origin) || !regexp.MustCompile("^ova_[A-Za-z0-9_-]{43}$").MatchString(c.Token) {
-			log.Fatal("Missing or invalid Down Bad configuration")
+		c, err = loadConfig(dir)
+		if err == nil {
+			log.Print("Down Bad agent running. Reports every 30 seconds.")
+			run(context.Background(), dir, c, func(err error) { log.Print(err) })
 		}
-		run(dir, c)
+	case "service":
+		err = runService(dir)
 	case "start":
 		if _, err = os.Stat(filepath.Join(dir, "agent.json")); err == nil {
 			err = start(dir)
 		}
 	case "uninstall":
-		if err = stop(dir); err == nil {
-			for _, file := range []string{"agent.json", "checks", "docker"} {
-				if e := os.Remove(filepath.Join(dir, file)); e != nil && !os.IsNotExist(e) {
-					log.Fatal(e)
-				}
-			}
-			fmt.Println("Login startup and credentials removed. Remove the application folder after exit:", dir)
-			return
-		}
+		err = uninstall(dir)
 	default:
 		log.Fatal("Unknown command")
 	}
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Println("Down Bad starts at login. Check Infrastructure for the first report.")
 }
