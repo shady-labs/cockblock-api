@@ -11,6 +11,8 @@ import {
 import { createRequestHandler } from './api.mjs';
 
 const assets = {
+  admin: readFileSync(new URL('./app/admin.html', import.meta.url), 'utf8'),
+  adminJs: readFileSync(new URL('./app/admin.mjs', import.meta.url), 'utf8'),
   mono: readFileSync(new URL('./app/geist-mono.woff2', import.meta.url)),
   monoLicense: readFileSync(new URL('./app/geist-mono-LICENSE.txt', import.meta.url), 'utf8'),
   home: readFileSync(new URL('./app/home.html', import.meta.url), 'utf8'),
@@ -182,7 +184,7 @@ export function installDashboard(app, storage, configuredOrigin = process.env.OV
     }
     const workspaces = await accounts.workspaces(identity.userId);
     res.json({
-      user: { name: identity.userName },
+      user: { name: identity.userName }, admin: identity.admin,
       workspace: { slug: identity.slug, name: identity.name, pilot: identity.selfServe },
       workspaces
     });
@@ -258,7 +260,7 @@ export function installDashboard(app, storage, configuredOrigin = process.env.OV
       throw fail(401, 'Passkey sign-in could not be verified. Try again.');
     }
     if (!verified.verified) throw fail(401, 'Passkey sign-in could not be verified.');
-    const token = await accounts.login(credential, verified.authenticationInfo.newCounter);
+    const token = await accounts.login(credential, verified.authenticationInfo.newCounter, sessionToken(req));
     await setSession(req, res, token);
     res.json({ ok: true });
   });
@@ -287,9 +289,42 @@ export function installDashboard(app, storage, configuredOrigin = process.env.OV
     res.json({ slug });
   });
 
+  app.get('/app/admin.mjs', (_req,res) => res.type('js').send(assets.adminJs));
+  const admin = express.Router();
+  app.use('/admin', privateHeaders, sameOrigin, available, admin);
+  admin.get('/', async (req,res) => {
+    try {
+      await storage.admin.check(sessionToken(req));
+      res.type('html').send(assets.admin);
+    } catch (error) {
+      if (error.status === 401) return res.redirect(302, '/app?admin-login');
+      throw error;
+    }
+  });
+  admin.get('/overview', async (req,res) => res.json(await storage.admin.overview(sessionToken(req))));
+  admin.post('/manage', express.json({limit:'4kb'}), async (req,res) =>
+    res.json(await storage.admin.manage(sessionToken(req),req.body)));
+
+  // Visits never change workspace membership or the dashboard session's default workspace.
+  admin.get('/workspace/:visit', async (req,res) => {
+    await storage.admin.visit(sessionToken(req),req.params.visit);
+    res.type('html').send(assets.html.replace('<body>', '<body data-visit>'));
+  });
+  admin.get('/workspace/:visit/context', async (req,res) => {
+    const tenant = await storage.admin.visit(sessionToken(req),req.params.visit);
+    const workspace = { slug:tenant.slug, name:tenant.name, pilot:tenant.selfServe };
+    res.json({user:{name:'Administrator'}, workspace, workspaces:[workspace], expires:tenant.expires});
+  });
+  admin.use('/workspace/:visit/api', async (req,res,next) => {
+    const operation = req.method === 'GET' ? null : req.method + ' ' + req.path.slice(0,120);
+    req.adminTenant = await storage.admin.visit(sessionToken(req),req.params.visit,operation);
+    next();
+  }, createRequestHandler(storage, {accountWorkspace:req => req.adminTenant}));
+
   app.use('/app/api', sameOrigin, available, createRequestHandler(storage, { accountWorkspace: session }));
-  app.use('/app', (error, _req, res, next) => {
+  app.use(['/app','/admin'], (error, req, res, next) => {
     if (res.headersSent) return next(error);
+    if (req.originalUrl.startsWith('/admin/workspace/') && [401,403].includes(error.status)) res.set('X-Visit-Ended','1');
     if (!error.status) console.error('Account request failed.', error.code ?? error.message);
     res.status(error.status ?? 500).json({
       error: error.type === 'entity.parse.failed' ? 'Enter valid data.' :

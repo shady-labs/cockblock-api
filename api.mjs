@@ -266,7 +266,7 @@ export function createRequestHandler(storage = sqliteStorage(), { accountWorkspa
       const id = randomUUID();
       const install = input.install === true;
       const key = (install ? 'ovi_' : 'ova_') + randomBytes(32).toString('base64url');
-      if (!await registry.addServer(tenant.slug, id, name, key)) throw new ApiError(409, 'This workspace has reached 20 servers.');
+      if (!await registry.addServer(tenant.slug, id, name, key)) throw new ApiError(409, 'This workspace has reached its server limit.');
       return send(res, 201, install ? { id, name, code: key } : { id, name, token: key });
     }
     match = /^\/v1\/servers\/([a-f0-9-]+)$/.exec(path);

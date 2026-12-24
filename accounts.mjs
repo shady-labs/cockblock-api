@@ -3,9 +3,11 @@ import { createHash, randomBytes } from 'node:crypto';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const opaque = () => randomBytes(32).toString('base64url');
-const sessionDuration = 7 * 24 * 60 * 60 * 1000;
+export const sessionDuration = 7 * 24 * 60 * 60 * 1000;
 const challengeDuration = 5 * 60 * 1000;
-const pilotSize = 10;
+async function pilotSize(client) {
+  return Number((await find(client, "SELECT value FROM overline.runtime WHERE key='account_limit'"))?.value ?? 10);
+}
 
 async function find(client, sql, ...args) {
   return (await client.query(sql, args)).rows[0];
@@ -63,14 +65,14 @@ export function createAccounts(db) {
 
     async signupAvailable() {
       const usage = await find(db, 'SELECT count(*)::integer AS count FROM overline.app_users');
-      return usage.count < pilotSize;
+      return usage.count < await pilotSize(db);
     },
 
     createAccount(context, credential) {
       return db.transaction(async client => {
         await lock(client, 'app_signup_gate');
         const usage = await find(client, 'SELECT count(*)::integer AS count FROM overline.app_users');
-        if (usage.count >= pilotSize) throw problem(409, 'The free pilot has reached its account limit.');
+        if (usage.count >= await pilotSize(client)) throw problem(409, 'The free pilot has reached its account limit.');
         if (await find(client, 'SELECT id FROM overline.app_users WHERE handle=$1', context.handle)) {
           throw problem(409, 'That username is already taken.');
         }
@@ -95,14 +97,19 @@ export function createAccounts(db) {
 
     passkey: id => find(db, 'SELECT id,user_id,public_key,counter,transports FROM overline.app_passkeys WHERE id=$1', id),
 
-    login(passkey, nextCounter) {
+    login(passkey, nextCounter, previousToken) {
       return db.transaction(async client => {
         const current = await find(client, 'SELECT counter FROM overline.app_passkeys WHERE id=$1 FOR UPDATE', passkey.id);
         if (!current || Number(current.counter) !== Number(passkey.counter)) {
           throw problem(409, 'The passkey was used in another sign-in. Try again.');
         }
+        const user = await find(client, 'SELECT suspended FROM overline.app_users WHERE id=$1 FOR UPDATE', passkey.user_id);
+        if (!user || user.suspended) throw problem(403, 'Account access is suspended.');
         const member = await find(client,
-          'SELECT workspace FROM overline.app_members WHERE user_id=$1 ORDER BY joined DESC,workspace LIMIT 1', passkey.user_id
+          `SELECT workspace FROM overline.app_members WHERE user_id=$1
+           ORDER BY (workspace=(SELECT workspace FROM overline.app_sessions
+             WHERE token_hash=$2 AND user_id=$1 AND expires>$3)) DESC, joined DESC,workspace LIMIT 1`,
+          passkey.user_id, hash(previousToken ?? ''), Date.now()
         );
         if (!member) throw problem(403, 'There is no workspace for this account.');
         await client.query('UPDATE overline.app_passkeys SET counter=$2 WHERE id=$1', [passkey.id, nextCounter]);
@@ -112,7 +119,8 @@ export function createAccounts(db) {
 
     session: token => find(db,
       'SELECT s.user_id AS "userId",u.name AS "userName",s.workspace AS slug,w.name,w.self_serve AS "selfServe"' +
-      ' FROM overline.app_sessions s JOIN overline.app_users u ON u.id=s.user_id' +
+      ', EXISTS(SELECT 1 FROM overline.platform_admins a WHERE a.user_id=u.id) AS admin' +
+      ' FROM overline.app_sessions s JOIN overline.app_users u ON u.id=s.user_id AND NOT u.suspended' +
       ' JOIN overline.workspaces w ON w.slug=s.workspace WHERE s.token_hash=$1 AND s.expires>$2',
       hash(token), Date.now()
     ),

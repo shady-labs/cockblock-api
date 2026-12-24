@@ -30,4 +30,14 @@ GRANT USAGE ON SCHEMA overline TO overline_runtime;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA overline TO overline_runtime;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA overline TO overline_runtime;
 
+DO $permissions$
+BEGIN
+  IF to_regclass('overline.platform_admins') IS NOT NULL THEN
+    REVOKE INSERT, UPDATE, DELETE ON overline.platform_admins FROM overline_runtime;
+    REVOKE UPDATE, DELETE ON overline.admin_audit FROM overline_runtime;
+    REVOKE UPDATE ON overline.admin_visits FROM overline_runtime;
+  END IF;
+END;
+$permissions$;
+
 COMMIT;

@@ -1,5 +1,6 @@
 
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { createAdmin } from './admin.mjs';
 import { createAccounts } from './accounts.mjs';
 
 const day = 86_400_000;
@@ -64,9 +65,10 @@ export function createPostgresStorage(db) {
     workspaces: () => rows(db, 'SELECT slug,name FROM overline.workspaces ORDER BY slug'),
     servers: slug => rows(db, 'SELECT id,name,history FROM overline.servers WHERE workspace=$1 ORDER BY created,id', slug),
     addServer: (slug, id, name, key) => db.transaction(async client => {
-      await one(client, 'SELECT slug FROM overline.workspaces WHERE slug=$1 FOR UPDATE', slug);
+      const tenant = await one(client, 'SELECT agent_signup,server_limit FROM overline.workspaces WHERE slug=$1 FOR UPDATE', slug);
+      if (!tenant.agent_signup) throw Object.assign(new Error('Agent enrollment is disabled.'), { status: 403 });
       const result = await one(client, 'SELECT count(*)::integer AS total FROM overline.servers WHERE workspace=$1', slug);
-      if (result.total >= 20) return false;
+      if (result.total >= tenant.server_limit) return false;
       await client.query('INSERT INTO overline.servers(workspace,id,name,token_hash,created) VALUES ($1,$2,$3,$4,$5)',
         [slug, id, name, hash(key), Date.now()]);
       return true;
@@ -102,11 +104,15 @@ export function createPostgresStorage(db) {
     }
 
     async function requireCapacity(client, resource, limit) {
-      const tenant = await one(client, 'SELECT self_serve FROM overline.workspaces WHERE slug=$1 FOR UPDATE', slug);
+      const tenant = await one(client, 'SELECT self_serve,monitor_limit,hook_limit,webhook_signup FROM overline.workspaces WHERE slug=$1 FOR UPDATE', slug);
       const result = await one(client, resource === 'monitors'
         ? 'SELECT count(*)::integer AS count FROM overline.monitors WHERE workspace=$1'
         : 'SELECT count(*)::integer AS count FROM overline.subscriptions WHERE workspace=$1', slug);
-      const allowance = tenant.self_serve ? 3 : limit;
+      if (resource === 'subscriptions' && !tenant.webhook_signup) {
+        throw Object.assign(new Error('Webhook creation is disabled.'), { status: 403 });
+      }
+      const override = resource === 'monitors' ? tenant.monitor_limit : tenant.hook_limit;
+      const allowance = override ?? (tenant.self_serve ? 3 : limit);
       if (result.count >= allowance) throw Object.assign(new Error('This workspace has reached ' + allowance + ' ' + resource + '.'), { status: 409 });
     }
 
@@ -367,7 +373,7 @@ export function createPostgresStorage(db) {
   }
 
   return {
-    registry, workspace, accounts: createAccounts(db),
+    registry, workspace, accounts: createAccounts(db), admin: createAdmin(db),
     createMonitor: (slug, input, id) => workspace(slug).addMonitor(input, id),
     deleteMonitor: (slug, current) => workspace(slug).removeMonitor(current.id),
     receiveHeartbeat: key => changed(db, 'UPDATE overline.monitors SET heartbeat=$2,due=$2,lease=NULL,lease_until=NULL WHERE heartbeat_hash=$1 AND NOT paused',

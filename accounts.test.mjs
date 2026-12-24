@@ -54,9 +54,16 @@ function authenticator(origin) {
 
 test('passkeys create isolated workspaces and let an owner manage monitors, alerts, and status', async t => {
   const engine = new PGlite();
-  for (const file of ['001_overline.sql', '002_self_service.sql', '003_status_page_components.sql', '004_status_page_theme.sql', '005_infrastructure.sql', '006_infrastructure_alerts.sql']) {
+  for (const file of ['001_overline.sql', '002_self_service.sql', '003_status_page_components.sql', '004_status_page_theme.sql', '005_infrastructure.sql', '006_infrastructure_alerts.sql','007_platform_admin.sql']) {
     await engine.exec(readFileSync(new URL('./supabase/migrations/' + file, import.meta.url), 'utf8'));
   }
+  await engine.exec('CREATE ROLE overline_runtime');
+  await engine.exec(readFileSync(new URL('./supabase/migrations/007_platform_admin.sql', import.meta.url), 'utf8'));
+  const permissions = await engine.query(`SELECT
+    has_table_privilege('overline_runtime','overline.platform_admins','SELECT') AS readable,
+    has_table_privilege('overline_runtime','overline.platform_admins','INSERT,UPDATE,DELETE') AS grantable,
+    has_table_privilege('overline_runtime','overline.admin_audit','UPDATE,DELETE') AS editable`);
+  assert.deepEqual(permissions.rows[0],{readable:true,grantable:false,editable:false});
   const wrap = target => ({
     async query(sql, values) {
       const result = await target.query(sql, values);
@@ -179,4 +186,60 @@ test('passkeys create isolated workspaces and let an owner manage monitors, aler
   const entered = await request('/app/auth/login/verify', { cookie: login.cookies[0], body: alice.device.login(login.result) });
   const loggedIn = entered.cookies.find(entry => entry.startsWith('overline-session='));
   assert.equal((await request('/app/auth/session', { cookie: loggedIn })).result.user.name, 'Alice Engineering');
+
+  await request('/admin/overview', {status:401});
+  await request('/admin', {cookie:bob.session,status:403});
+  await engine.query("INSERT INTO overline.platform_admins(user_id) SELECT id FROM overline.app_users WHERE handle='alice'");
+  await request('/admin/overview', {cookie:loggedIn,status:401});
+  const signIn = async (device,status=200) => {
+    const challenge = await request('/app/auth/login/options', {method:'POST'});
+    const result = await request('/app/auth/login/verify', {cookie:challenge.cookies[0], body:device.login(challenge.result),status});
+    return result.cookies.find(c=>c.startsWith('overline-session='));
+  };
+  const cookie = await signIn(alice.device);
+  const overview = async () => (await request('/admin/overview',{cookie})).result;
+  const manage = async (body,status=200) => (await request('/admin/manage',{cookie,body,status})).result;
+  const state = await overview();
+  assert.equal(state.workspaces.length,3);
+  assert.doesNotMatch(JSON.stringify(state),/https:|token_hash|public_key/);
+  const target = bSession.workspace.slug;
+  const bobId = state.users.find(u=>u.handle==='bob').id;
+  await manage({action:'suspend',target:state.users.find(u=>u.admin).id},403);
+  const entry = {action:'enter',target,reason:'Support request'};
+  await request('/admin/manage',{cookie,body:entry,status:403,suppliedOrigin:'https://elsewhere.example'});
+  await request('/admin/manage',{cookie:bob.session,body:entry,status:403});
+  await manage({action:'enter',target},400);
+  const {id} = await manage(entry);
+  const path = '/admin/workspace/'+id;
+  assert.equal((await request(path+'/context',{cookie})).result.workspace.slug,target);
+  await request(path+'/context',{cookie:bob.session,status:403});
+  await request(path+'/api/status-page',{cookie,method:'PATCH',body:{title:'Edited in support'}});
+  assert.equal((await request('/app/api/status-page',{cookie:bob.session})).result.title,'Edited in support');
+  assert.deepEqual((await request('/app/auth/session',{cookie})).result.workspaces,linked.workspaces);
+  await manage({action:'exit',target:id});
+  await request(path+'/api/status-page',{cookie,status:403});
+  assert.ok((await overview()).audit.some(a=>a.detail==='PATCH /status-page' && a.target===target));
+  await manage({action:'policy',target,monitors:0,hooks:1,servers:2,agentSignup:false,webhookSignup:false});
+  await request('/app/api/servers',{cookie:bob.session,body:{name:'Edge'},status:403});
+  await request('/app/api/webhooks',{cookie:bob.session,body:{name:'Support',url:'https://example.com/hook',event:'both'},status:403});
+  await request('/app/api/monitors',{cookie:bob.session,body:{name:'Test',type:'http',target:'https://example.com'},status:409});
+  await manage({action:'suspend',target:bobId});
+  await request('/app/api/monitors',{cookie:bob.session,status:401});
+  await signIn(bob.device,403);
+  await manage({action:'restore',target:bobId});
+  const restored=await signIn(bob.device);
+  await manage({action:'revoke',target:bobId});
+  await request('/app/api/monitors',{cookie:restored,status:401});
+  await manage({action:'capacity',value:0});
+  assert.equal(Number((await overview()).settings.capacity),0);
+  await request('/app/auth/register/options',{body:{handle:'charlie',name:'Charlie'},status:409});
+  const expired=await manage(entry);
+  await engine.query('UPDATE overline.admin_visits SET expires=0');
+  await request('/admin/workspace/'+expired.id+'/context',{cookie,status:403});
+  const visit=await manage(entry);
+  const otherSession=await signIn(alice.device);
+  await request('/admin/workspace/'+visit.id+'/context',{cookie:otherSession,status:403});
+  await engine.query('DELETE FROM overline.platform_admins');
+  await request('/admin/workspace/'+visit.id+'/context',{cookie,status:403});
+  await request('/admin/overview',{cookie,status:403});
 });
