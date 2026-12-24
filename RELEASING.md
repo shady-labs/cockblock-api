@@ -1,6 +1,6 @@
 # Releasing Overline API
 
-Vercel builds merges into `master` for production in `team-shady/cockblock-api`. Other branches get preview URLs. Run the [local checks](CONTRIBUTING.md) before merging. Vercel builds do not run the full test suite. The native production build checks migrations before publishing the API. The scheduler stays in place. Configure a separate preview database and app origin before testing authenticated requests.
+Vercel builds merges into `master` for production in `team-shady/cockblock-api`. Other branches get preview URLs. Run the [local checks](CONTRIBUTING.md) before merging. Vercel builds do not run the full test suite. The [Go build](docs/go-migration.md) checks migrations and runs the compiled service in read-only preflight mode before publishing the API. The scheduler stays in place. Configure a separate preview database and app origin before testing authenticated requests.
 
 ## Supabase migrations on master
 

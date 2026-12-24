@@ -11,3 +11,6 @@ data/
 overline.env
 agent/overline-agent
 supabase/.temp/
+
+/server
+/internal/service/installer_generated.go

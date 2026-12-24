@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Go runtime
+
+- Compile from Vercel source archives without a local Git directory.
+
+- Serve the PostgreSQL API, scheduled monitoring, webhook delivery, browser accounts, admin and agent traffic from Go.
+- Keep the existing production migration check and add a restricted-role preflight. No schema migration is needed.
+- Add Node comparison suites and Chrome passkey cutover tests. Preserve the existing agent installer and credential formats.
+
 ### Removed
 
 - Removed the failing GitHub Actions test and release workflow. Vercel still runs previews, production builds and Supabase migrations.
@@ -15,5 +23,5 @@
 - Added Lakshay’s ordered takeover checklist for writes, passkeys, agent intake, worker execution, and the Vercel cutover.
 
 - Added a PostgreSQL-backed Go implementation of the three workspace-key monitor read endpoints, with Node-versus-Go contract tests.
-- Added a Go outbox dispatcher and lease-fenced PostgreSQL repository. The dispatcher is exercised with an injected transport, and the existing Node scheduler continues to run production.
+- Added a Go outbox dispatcher and lease-fenced PostgreSQL repository. The dispatcher is exercised with an injected transport, and the Go scheduler consumes the same queue.
 - Documented which API modules can migrate without consumer changes and established the README, HANDOFF, and changelog update rule for every change.

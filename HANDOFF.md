@@ -4,61 +4,24 @@
 
 The dashboard selects the target OS. Keep the existing Linux /install.sh flow and include report.go in its Docker inputs. Desktop commands verify the four pinned agent-v1.0.0 binaries before exchanging a 15-minute code. See [agent installation and recovery](agent/README.md). Windows installs a Startup shortcut and macOS uses a LaunchAgent. Both are per-user. No database migration or scheduler change is needed.
 
-Verified on the feature branch with six Node tests, Go vet and race tests, Linux builds from installer inputs, Windows cross-builds and a real Apple silicon sample with a local receiver. Both PowerShell and zsh command templates passed stubbed download and checksum checks. Windows host metrics and both login startup mechanisms still need testing on user machines. Merge the API first, publish the checksummed desktop release from the merged commit, then merge the frontend with those hashes. Keep the OS field in the pending Go ingestion port.
+Verified on the feature branch with six Node tests, Go vet and race tests, Linux builds from installer inputs, Windows cross-builds and a real Apple silicon sample with a local receiver. Both PowerShell and zsh command templates passed stubbed download and checksum checks. Windows host metrics and both login startup mechanisms still need testing on user machines. Merge the API first, publish the checksummed desktop release from the merged commit, then merge the frontend with those hashes. Go ingestion keeps the OS field and defaults older reports to Linux.
 
-## Lakshay · Go takeover
+## Go API and worker release
 
-The initial Go comparison work merged in PR #3. Start new work on a fresh branch from `master`. Production still runs the Node API and worker. The Go process is a PostgreSQL-backed comparison server on loopback port 4390. Use a disposable database because the Go heartbeat route updates monitor rows.
+The [migration guide](docs/go-migration.md) covers service ownership, test prerequisites and cutover. This branch replaces the hosted Express entry point with Go while preserving the existing database, domains, single Cron and agent contracts. Keep Node as a reference for parity, local SQLite, provisioning and the guarded migration runner. No new migration or account grant is required.
 
-**Implemented in Go**
+Node and Go matched 35 API checks in both cookie modes plus 39 feature cases. PostgreSQL fixtures exercised tenant isolation, quota races, transactions, leases, webhook retries and admin roles. Chrome virtual authenticators verified Node and Go registration and login across a cutover, including ML-DSA-44 and ES256. A real macOS agent reported to an isolated listener. Windows and Linux payloads were exercised with fixtures. Go vet, race suites, Node tests and Linux compilation passed.
 
-| Surface | Coverage |
-| --- | --- |
-| Service and readiness | `GET /` and `GET /health`, including the 30-second local and 90-second scheduled worker windows. |
-| Public status | `GET /status/:slug` and `GET /status/:slug/data`, including published visibility, incident ordering, and full versus compact uptime history. |
-| Monitor reads | List, detail, and check history via both `/v1/monitors` bearer keys and `/app/api/monitors` session cookies. |
-| Browser identity | `GET /app/auth/session` reads the existing session, account, and workspace records. Issuing, signing out, and switching sessions still belong to Node. |
-| Heartbeats | `POST /heartbeat/:token` checks the existing token digest, rejects paused monitors, updates heartbeat and due time, and clears obsolete check leases atomically. |
-| Webhook outbox | Go claims, retries, and fences completion against PostgreSQL leases. Tests inject a sender. The Go HTTP binary starts no scheduler or webhook sender. |
-
-**Take these next, in order**
-
-1. **Monitor and workspace writes.** Port input validation and response mapping from `src/modules/monitors/routes.mjs`, tenant checks from `src/database/postgres/index.mjs`, and workspace selection and linking from `src/modules/workspaces/routes.mjs`. Keep quota locks, generated heartbeat capabilities, pause and public visibility settings, check-now cooldowns, and audit rules. Extend the same fixtures to check the resulting rows and errors through bearer and browser-session routes.
-2. **Incidents, status settings, and alert writes.** Port `src/modules/{incidents,status-pages,alerts}/routes.mjs`. Preserve public incident visibility, component references, subscription rules, delivery history, test delivery behavior, and error messages. Keep changes that update multiple rows in one transaction.
-3. **Monitoring worker and transport.** Port `src/workers/{worker,monitoring,notifications}.mjs`, the authoritative check-result transaction, and `src/network.mjs`. Start with injected probes and senders. Match address and redirect validation, lease fencing, incident transitions, webhook payloads, retry windows, worker heartbeat, and the protected `/internal/tick` contract. Keep the Node scheduler running until the Go scheduler is ready for an isolated rehearsal.
-4. **Agent enrollment, reporting, and installer.** Port the installer response and claim/report handling in `api.mjs` and server storage in `src/database/postgres/registry.mjs`. Run the current agent against the Go API with disposable enrollment and existing-token fixtures. The agent itself is already Go.
-5. **Passkey ceremonies and admin.** Port `src/modules/auth/{routes,service}.mjs`, admin routes and services, and audit writes. Test existing and freshly enrolled credentials, cookie behavior, session revocation, workspace switching, suspension, owner-only actions, and expiring audited visits on the same browser origin.
-6. **Production build and cutover.** Preserve the production migration guard in `scripts/vercel-migrate.mjs` and advisory-lock ledger in `scripts/migrate.mjs`. Decide whether the guarded migration runner stays Node tooling or gets its own verified Go port. Then deploy an isolated Go candidate, run the same-origin and scheduler smoke suite, and switch the existing Vercel alias with the prior Node deployment available for rollback. Keep one production scheduler and the existing Supabase schema, cron URL, runtime role, and browser origin.
-
-**Verified locally:** 35 contract cases and heartbeat database effects matched Node on disposable PostgreSQL in both local HTTP-cookie and HTTPS-cookie configuration. Go vet, Go race tests including live outbox fixtures, a CGO-disabled Go build, and all six existing Node tests passed. The earlier Go agent race tests also passed. Production Vercel and Supabase configuration, the frontend repo, and the Linux agent are unchanged by this branch.
-
-See [the Go migration guide](docs/go-migration.md) for entry points, local verification, database invariants, and cutover gates. See [the changelog](CHANGELOG.md) for the branch history.
-
-This is [shady-labs/cockblock-api](https://github.com/shady-labs/cockblock-api), the public backend repository. The [web repository](https://github.com/shady-labs/cockblock) renders the site, dashboard and public status HTML. See the [repository tree](README.md#repository-structure) and [deployment guide](DEPLOY.md).
-
-## What moved
-
-- api.mjs dispatches workspace routes to src/modules. The auth module verifies passkeys against OVERLINE_APP_ORIGIN, which must be the browser origin. Admin and visit HTML gates return 204 on success. Keep ownership checks on the server and in the database. Workspace visits are one click, limited to 15 minutes and audited.
-- src/database contains PostgreSQL and SQLite adapters. src/workers schedules checks and retries. The Go collector and one-line installer remain under agent/. Keep the installer inputs in the deployment bundle. Docker snapshots, private checks and host metrics are submitted through authenticated reports.
-- Use Node 24 and Go 1.25. Run npm ci, npm test and go -C agent test -race ./... before release. npm start serves the local API and worker on 4388. The dashboard requires PostgreSQL.
-- The combined pilot already has migrations 001–008 and one owner. Its native migration ledger is partial. Keep the frozen baseline, role grants and Vault bootstrap intact. Follow [release setup](RELEASING.md) for 009 onward. Never put secrets or per-user grants in Git.
+The initial preview lost its Git metadata through .vercelignore. The build now disables VCS stamping. Verify the new Vercel preview using the deployment SHA. On merge confirm the production commit, guarded migrations and read-only runtime preflight. Check worker freshness beyond the 90-second window. The prior Node deployment at commit `0622116` is the rollback target. The local tests never use the pilot database.
 
 ## History, checks and rollout
 
 - This master branch was filtered from the combined repo by path. Earlier commit IDs changed. The personal repository retains its original history. Start new branches here. Update the root README, HANDOFF, and CHANGELOG for each change set.
 - Local tests passed in both repos. Chrome with a disposable database and a virtual passkey verified the two servers together, including sign-in, role changes, workspace visits, demo navigation, the landing page and public status visibility.
 
-## Local verification and workflow changes
-
-Six Node tests, agent vet and race checks, and installer syntax passed. The cleanup PR removes only workflow configuration and updates documentation. Verify the Vercel deployment after merge.
-
-The former GitHub Actions test and optional release workflow was removed after GitHub blocked jobs before startup. Vercel handles previews and production through its Git integration. Check the preview before merge and verify the live commit and pilot health afterward.
-
-Verified both GitHub repos by cloning master into separate local folders. Each history contained 15 filtered commits plus the split commit. Clean installs passed five web and five API tests, JavaScript syntax checks, the browser asset build, agent shell syntax, Go vet, race tests and Linux compilation. The pilot and personal GitHub repository were unchanged.
-
 ## Native Git deployments
 
-Open a PR for each change. Verify local Node and agent tests, the preview validation log and the production migration check. The Node API remains live during the Go migration.
+Open a PR for each change. Verify local Node and agent tests, the preview validation log and the production migration check. Retain the prior deployment for rollback.
 
 Vercel builds merges into `master` for production in `team-shady/cockblock-api`. Other branches get preview URLs. Run the [local checks](CONTRIBUTING.md) before merging. Vercel builds do not run the full test suite. Native production builds run pending migrations. The existing scheduler stays in place. Configure a separate preview database and app origin before testing authenticated requests. Keep pilot credentials out of previews.
 

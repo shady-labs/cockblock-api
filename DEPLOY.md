@@ -19,7 +19,7 @@ The migration creates an **overline** schema. The application uses a server-side
 
 ## 2. Deploy the API
 
-Use Node.js 24 and the Express preset in a new Vercel project. See [release setup](RELEASING.md). Do not overwrite the existing combined project with the API alone. Deploy the compatible API before switching the frontend. Verify the web origin, operator login and API health together. Keep the previous project available for rollback. Route the existing scheduler to the protected API endpoint through the stable pilot hostname. Never run two Cron schedules on one database.
+Use the repository Go preset and custom build command. Node remains a build dependency for the migration gate. See [Go runtime verification](docs/go-migration.md). See [release setup](RELEASING.md). Do not overwrite the existing combined project with the API alone. Deploy the compatible API before switching the frontend. Verify the web origin, operator login and API health together. Keep the previous project available for rollback. Route the existing scheduler to the protected API endpoint through the stable pilot hostname. Never run two Cron schedules on one database.
 
 For a new installation, configure the production environment variables from step 1 and add its scheduler in the Supabase SQL Editor after the HTTPS deployment responds. Replace **your-project.vercel.app** with the exact production hostname.
 
@@ -53,7 +53,7 @@ The test checks worker readiness, a real HTTPS probe, a real webhook POST to a t
 
 ## 4. Onboard customers
 
-For a customer rollout, use a hosting plan that permits commercial use. The same Supabase database can serve the new deployment. To switch from Cron to a continuously running Vercel worker, use **vercel.daemon.json** as **vercel.json**, disable the Cron job after the daemon is healthy, and remove the pilot scheduler secret from the new Vercel configuration.
+For a customer rollout, use a hosting plan that permits commercial use. The same Supabase database can serve the new deployment. Keep the single scheduled Go endpoint on Vercel. The legacy daemon configuration is specific to Node.
 
 Provision a workspace with **node provision.mjs create &lt;slug&gt; "&lt;name&gt;"** against the same database. Transfer the key through your usual private channel. Use the dashboard or the API routes in **README.md** to set up monitors, alerts, or a status page at **/status/&lt;slug&gt;**.
 

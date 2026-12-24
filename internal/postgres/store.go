@@ -115,3 +115,33 @@ func (s *Store) snapshot(ctx context.Context, read func(context.Context, pgx.Tx)
 	}
 	return tx.Commit(ctx)
 }
+
+// FromPool shares a bounded connection pool across the API and worker.
+func FromPool(pool *pgxpool.Pool) *Store { return &Store{pool: pool} }
+
+// Pool exposes the existing verified pool to transaction-based handlers.
+func (s *Store) Pool() *pgxpool.Pool { return s.pool }
+
+// CheckRuntime verifies the production role in a read-only transaction before
+// alias promotion. No tenant data, challenge or heartbeat is modified.
+func (s *Store) CheckRuntime(ctx context.Context) error {
+	return s.snapshot(ctx, func(ctx context.Context, tx pgx.Tx) error {
+		var ready bool
+		err := tx.QueryRow(ctx, `SELECT
+   has_table_privilege('overline.runtime','UPDATE') AND
+   has_table_privilege('overline.monitors','INSERT') AND
+   has_table_privilege('overline.servers','UPDATE') AND
+   has_table_privilege('overline.app_sessions','INSERT') AND
+   has_table_privilege('overline.outbox','UPDATE') AND
+   has_table_privilege('overline.platform_admins','SELECT') AND
+   NOT has_table_privilege('overline.platform_admins','INSERT') AND
+   has_function_privilege('overline.change_admin(text,text,boolean)','EXECUTE')`).Scan(&ready)
+		if err != nil {
+			return err
+		}
+		if !ready {
+			return errors.New("unexpected database grants")
+		}
+		return nil
+	})
+}

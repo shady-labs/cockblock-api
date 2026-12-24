@@ -2,20 +2,17 @@
 
 Overline’s API, background worker, Supabase migrations and [Linux, Windows and macOS agent](agent/README.md). The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. The agent lives in `agent/` and uses the same one-time enrollment endpoint on all platforms. In Infrastructure, choose the target OS and run the command on that host. Linux uses Docker. Native Windows and macOS builds come from [GitHub Releases](https://github.com/shady-labs/cockblock-api/releases).
 
-## Go migration
+## Go API and worker
 
-The branch implements API readiness, public status feeds, heartbeat ingestion, dashboard session discovery, monitor reads with bearer or session credentials, and a tested PostgreSQL outbox dispatcher. Start with [Lakshay’s takeover checklist](HANDOFF.md#lakshay--go-takeover) and [the compatibility guide](docs/go-migration.md). [CHANGELOG.md](CHANGELOG.md) tracks changes.
-
-Run the Go comparison server with Go 1.25 and a disposable PostgreSQL database with migrations 001–008 applied. Set `OVERLINE_DATABASE_URL` and `OVERLINE_DATABASE_CA` as for Node, and set `OVERLINE_APP_ORIGIN` to match the reference API when testing session cookies.
+Use Go 1.25 with a migrated PostgreSQL database. Set `OVERLINE_DATABASE_URL` and `OVERLINE_DATABASE_CA` for the restricted runtime login. Set `OVERLINE_APP_ORIGIN` to the exact browser origin. The local default is `http://localhost:3000`. For a dedicated local database without another scheduler, run from the repository root:
 
 ```sh
-go build -o /tmp/cockblock-api-go ./cmd/api-go
-/tmp/cockblock-api-go
+PORT=4388 OVERLINE_LOCAL_WORKER=1 go run .
 ```
 
-Go listens on `127.0.0.1:4390` by default. Node remains the full application on port 4388. To compare both implementations, set `OVERLINE_GO_TEST_DATABASE_URL` to a migrated loopback database named `cockblock_go_test…` and run `node scripts/verify-go-contract.mjs /tmp/cockblock-api-go`. The harness creates and removes disposable fixtures. Set `OVERLINE_APP_ORIGIN` to an HTTPS origin and `OVERLINE_TICK_SECRET` to a local test marker to exercise the production cookie name and scheduled readiness window.
+Without that flag Go listens on port 4390 by default and does not start a polling worker. On Vercel the existing Supabase schedule calls the protected tick endpoint. The Vercel build records source provenance through the deployment SHA and works without a Git checkout. See the [Go verification guide](docs/go-migration.md), [handoff](HANDOFF.md) and [release guide](RELEASING.md).
 
-## Run locally
+## Node compatibility and local SQLite
 
 Use Node.js 24 and Go 1.25. For a local SQLite workspace run
 
@@ -34,11 +31,18 @@ For the full stack follow [database setup](DEPLOY.md). Copy `.env.example` to `.
 
 ```text
 cockblock-api/
-├── cmd/api-go/                   # Go comparison server
-├── internal/                     # Go API contracts, PostgreSQL and outbox
+├── main.go and cmd/api-go/       # Go HTTP server entry points
+├── internal/
+│   ├── service/                  # Dispatch, readiness checks and scheduler wiring
+│   ├── identity/                 # Passkeys, sessions, workspace access and admin
+│   ├── agents/                   # Enrollment, inventory and host reports
+│   ├── features/                 # Scoped monitor, status, incident and alert operations
+│   ├── apihttp/, monitorapi/, publicapi/  # HTTP contracts
+│   ├── postgres/                 # Verified pool and repositories
+│   └── worker/, network/, outbox/ # Checks and durable delivery
 ├── docs/go-migration.md          # Parity checks and cutover guide
 ├── src/
-│   ├── index.mjs                    # Vercel API and protected scheduler endpoint
+│   ├── index.mjs                    # Original Express service for rollback
 │   ├── modules/                     # Feature routes and services
 │   │   ├── admin/                   # routes.mjs, service.mjs
 │   │   ├── alerts/                  # routes.mjs

@@ -1,0 +1,209 @@
+package identity
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/shady-labs/cockblock-api/internal/postgres"
+)
+
+// This fixture needs a privileged local connection solely to seed test users
+// and remove audit rows. All HTTP calls use the restricted application role.
+func TestAccountAndAdminLifecycle(t *testing.T) {
+	runtimeURL, adminURL := os.Getenv("OVERLINE_GO_TEST_DATABASE_URL"), os.Getenv("TEST_ADMIN_URL")
+	if runtimeURL == "" || adminURL == "" {
+		t.Skip("requires local disposable PostgreSQL and TEST_ADMIN_URL")
+	}
+	var target string
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
+	defer cancel()
+	fixturePool := func(conn string) *pgxpool.Pool {
+		loc, err := url.Parse(conn)
+		if err != nil || (loc.Hostname() != "localhost" && loc.Hostname() != "127.0.0.1" && loc.Hostname() != "::1") || !strings.HasPrefix(loc.Path, "/cockblock_go_test") || loc.RawQuery != "" {
+			t.Fatal("expected local disposable database")
+		}
+		if target != "" && target != loc.Host+loc.Path {
+			t.Fatal("test database mismatch")
+		}
+		target = loc.Host + loc.Path
+		store, err := postgres.Open(ctx, conn, os.Getenv("OVERLINE_DATABASE_CA"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(store.Close)
+		return store.Pool()
+	}
+	pool, admin := fixturePool(runtimeURL), fixturePool(adminURL)
+	prefix := "id-" + uuid.NewString()[:8]
+	owner, subject := prefix+"-owner", prefix+"-user"
+	ownerToken, userToken, workspaceToken := opaque(), opaque(), "ovl_"+opaque()
+	stamp := time.Now().UnixMilli()
+	defer func() {
+		cleanup, end := context.WithTimeout(context.Background(), 5*time.Second)
+		defer end()
+		for _, sql := range []string{
+			"DELETE FROM overline.admin_audit WHERE actor IN ($1,$2)",
+			"DELETE FROM overline.app_users WHERE id IN ($1,$2)",
+			"DELETE FROM overline.workspaces WHERE slug IN ($1,$2,$1||'-extra')",
+		} {
+			if _, err := admin.Exec(cleanup, sql, owner, subject); err != nil {
+				t.Error(err)
+			}
+		}
+	}()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := admin.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for uid, token := range map[string]string{owner: ownerToken, subject: userToken} {
+		exec("INSERT INTO overline.app_users(id,handle,name,created) VALUES($1,$1,'Identity fixture',$2)", uid, stamp)
+		exec("INSERT INTO overline.workspaces(slug,token_hash,name,created) VALUES($1,$2,'Fixture',$3)", uid, digest(opaque()), stamp)
+		exec("INSERT INTO overline.app_members(user_id,workspace,joined) VALUES($1,$1,$2)", uid, stamp)
+		exec("INSERT INTO overline.app_sessions(token_hash,user_id,workspace,expires) VALUES($1,$2,$2,$3)", digest(token), uid, stamp+sessionLife.Milliseconds())
+	}
+	exec("INSERT INTO overline.workspaces(slug,token_hash,name,created) VALUES($1,$2,'Extra',$3)", owner+"-extra", digest(workspaceToken), stamp)
+	var busy bool
+	if err := admin.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM overline.platform_admins WHERE owner_since IS NOT NULL)").Scan(&busy); err != nil {
+		t.Fatal(err)
+	}
+	if busy {
+		t.Skip("an owner already exists in the disposable database")
+	}
+	exec("INSERT INTO overline.platform_admins(user_id,granted,owner_since) VALUES($1,$2,$2)", owner, stamp-1000)
+	const origin = "https://browser.example"
+	requests := 0
+	app, err := New(pool, origin, func(w http.ResponseWriter, r *http.Request, slug string) {
+		requests++
+		if slug != subject || r.URL.Path != "/app/api/monitors" {
+			t.Error("incorrect visit scope")
+		}
+		w.WriteHeader(204)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := func(token, path string, body object, status int, extra ...*http.Cookie) *httptest.ResponseRecorder {
+		t.Helper()
+		method := "GET"
+		if body != nil {
+			method = "POST"
+		}
+		b, _ := json.Marshal(body)
+		req := httptest.NewRequestWithContext(ctx, method, path, bytes.NewReader(b))
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.AddCookie(&http.Cookie{Name: "__Host-overline-session", Value: token})
+		}
+		for _, c := range extra {
+			req.AddCookie(c)
+		}
+		result := httptest.NewRecorder()
+		app.ServeHTTP(result, req)
+		if result.Code != status {
+			t.Fatalf("%s %s returned %d expected %d", method, path, result.Code, status)
+		}
+		return result
+	}
+	parse := func(r *httptest.ResponseRecorder) object {
+		t.Helper()
+		var result object
+		if err := json.Unmarshal(r.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		return result
+	}
+	for _, kind := range []string{"register", "login"} {
+		opts := request("", "/app/auth/"+kind+"/options", object{"name": "Test", "handle": prefix}, 200)
+		data := parse(opts)
+		if data["challenge"] == nil || data["timeout"] != float64(120000) {
+			t.Fatal("options envelope changed")
+		}
+		if kind == "register" {
+			selection := data["authenticatorSelection"].(object)
+			if selection["userVerification"] != "required" || selection["residentKey"] != "required" {
+				t.Fatal("registration must require UV and discoverability")
+			}
+		} else if data["userVerification"] != "required" {
+			t.Fatal("login UV must be required")
+		}
+		challenge := opts.Result().Cookies()[0]
+		if challenge.Name != "__Host-overline-challenge" || challenge.MaxAge != 300 {
+			t.Fatal("invalid challenge cookie")
+		}
+		code := 400
+		if kind == "login" {
+			code = 401
+		}
+		verify := "/app/auth/" + kind + "/verify"
+		request("", verify, object{}, code, challenge)
+		replay := request("", verify, object{}, 400, challenge)
+		if !strings.Contains(replay.Body.String(), "expired") {
+			t.Fatal("challenge reused")
+		}
+	}
+	request(ownerToken, "/app/auth/workspace/select", object{"slug": subject}, 404)
+	request(ownerToken, "/app/auth/workspace/link", object{"key": workspaceToken}, 200)
+	request(userToken, "/app/auth/workspace/link", object{"key": workspaceToken}, 409)
+	if parse(request(ownerToken, "/app/api/workspace", nil, 200))["slug"] != owner+"-extra" {
+		t.Fatal("link did not select workspace")
+	}
+	request(ownerToken, "/app/auth/workspace/select", object{"slug": owner}, 200)
+	request(ownerToken, "/admin", nil, 204)
+	request(userToken, "/admin/overview", nil, 403)
+	overview := parse(request(ownerToken, "/admin/overview", nil, 200))
+	if overview["canManageAdmins"] != true || overview["handle"] != owner {
+		t.Fatal("owner not recognized")
+	}
+	const manage = "/admin/manage"
+	request(ownerToken, manage, object{"action": "suspend", "target": owner}, 403)
+	request(ownerToken, manage, object{"action": "policy", "target": subject, "monitors": 42, "hooks": 2, "servers": 1, "agentSignup": true, "webhookSignup": false}, 200)
+	entry := parse(request(ownerToken, manage, object{"action": "enter", "target": subject}, 200))
+	visit := "/admin/workspace/" + entry["id"].(string)
+	request(ownerToken, visit, nil, 204)
+	request(userToken, visit+"/context", nil, 403)
+	if parse(request(ownerToken, visit+"/api/workspace", nil, 200))["slug"] != subject {
+		t.Fatal("visit selected wrong workspace")
+	}
+	request(ownerToken, visit+"/api/monitors", object{}, 204)
+	if requests != 1 {
+		t.Fatal("wrong number of dashboard requests")
+	}
+	if parse(request(ownerToken, "/app/api/workspace", nil, 200))["slug"] != owner {
+		t.Fatal("visit changed session")
+	}
+	request(ownerToken, manage, object{"action": "exit", "target": entry["id"]}, 200)
+	ended := request(ownerToken, visit+"/api/monitors", object{}, 403)
+	if ended.Header().Get("X-Visit-Ended") != "1" || requests != 1 {
+		t.Fatal("expired visit reached dashboard")
+	}
+	var audited int
+	if err := admin.QueryRow(ctx, "SELECT count(*) FROM overline.admin_audit WHERE actor=$1 AND target=$2 AND action='workspace request' AND detail='POST /monitors'", owner, subject).Scan(&audited); err != nil || audited != 1 {
+		t.Fatal("missing visit write audit", err)
+	}
+	request(ownerToken, manage, object{"action": "grant-admin", "target": subject}, 200)
+	request(userToken, "/admin/overview", nil, 401)
+	exec("UPDATE overline.app_sessions SET expires=$1 WHERE token_hash=$2", time.Now().Add(sessionLife+time.Second).UnixMilli(), digest(userToken))
+	request(userToken, "/admin/overview", nil, 200)
+	request(userToken, manage, object{"action": "revoke-admin", "target": owner}, 403)
+	request(ownerToken, manage, object{"action": "revoke-admin", "target": subject}, 200)
+	request(userToken, "/admin/overview", nil, 403)
+	request(ownerToken, manage, object{"action": "suspend", "target": subject}, 200)
+	request(userToken, "/app/api/workspace", nil, 401)
+	request(ownerToken, manage, object{"action": "restore", "target": subject}, 200)
+	request(userToken, "/app/api/workspace", nil, 401)
+	request(ownerToken, "/app/auth/sign-out", object{}, 204)
+	request(ownerToken, "/app/api/workspace", nil, 401)
+}
