@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Removed
+
+- Removed the failing GitHub Actions test and release workflow. Vercel still runs previews, production builds and Supabase migrations.
+
 ### Added
 
 - Ported service discovery, worker readiness, public status feeds, heartbeat ingestion, browser session discovery, and session-scoped monitor reads to Go.
