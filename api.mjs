@@ -8,7 +8,9 @@ import { runtimeStorage, sqliteStorage } from './runtime-storage.mjs';
 import { endpoint, tcpTarget } from './network.mjs';
 import { statusHtml } from './status.mjs';
 
+const logo = readFileSync(new URL('./overline.svg', import.meta.url));
 const stylesheet = readFileSync(new URL('./status.css', import.meta.url));
+const historyScript = readFileSync(new URL('./status-history.js', import.meta.url));
 const theme = readFileSync(new URL('./theme.css', import.meta.url));
 const states = ['investigating', 'identified', 'monitoring', 'resolved'];
 const componentStates = ['operational', 'degraded', 'down', 'maintenance'];
@@ -119,7 +121,7 @@ function send(res, status, value, type = 'application/json; charset=utf-8') {
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',
-    'Content-Security-Policy': "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    'Content-Security-Policy': "default-src 'none'; img-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     ...(status === 401 ? { 'WWW-Authenticate': 'Bearer realm="overline"' } : {})
   });
   res.end(status === 204 ? undefined : type.startsWith('application/json') ? JSON.stringify(value) : value);
@@ -138,6 +140,8 @@ export function createRequestHandler(storage = sqliteStorage(), { accountWorkspa
       return send(res, worker ? 200 : 503, { api: 'online', worker: worker ? 'online' : 'offline' });
     }
     if (method === 'GET' && path === '/') return send(res, 200, { service: 'Overline', api: '/v1', health: '/health' });
+    if (method === 'GET' && path === '/overline.svg') return send(res, 200, logo, 'image/svg+xml');
+    if (method === 'GET' && path === '/status-history.js') return send(res, 200, historyScript, 'text/javascript; charset=utf-8');
     if (method === 'GET' && path === '/status.css') return send(res, 200, stylesheet, 'text/css; charset=utf-8');
     if (method === 'GET' && path === '/theme.css') return send(res, 200, theme, 'text/css; charset=utf-8');
 
@@ -146,7 +150,10 @@ export function createRequestHandler(storage = sqliteStorage(), { accountWorkspa
       const tenant = await registry.workspace(match[1]);
       const page = tenant && await workspace(tenant.slug).publicStatus(tenant.name);
       if (!page) throw missing();
-      if (match[2]) return send(res, 200, page);
+      if (match[2]) {
+        const components = page.components.map(({ daily, ...component }) => component);
+        return send(res, 200, { ...page, components });
+      }
       return send(res, 200, statusHtml(page, match[1]), 'text/html; charset=utf-8');
     }
 

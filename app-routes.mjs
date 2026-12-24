@@ -13,6 +13,7 @@ import { createRequestHandler } from './api.mjs';
 const assets = {
   html: readFileSync(new URL('./app/index.html', import.meta.url), 'utf8'),
   css: readFileSync(new URL('./app/app.css', import.meta.url), 'utf8'),
+  trace: readFileSync(new URL('./app/trace.mjs', import.meta.url), 'utf8'),
   js: readFileSync(new URL('./app/app.mjs', import.meta.url), 'utf8')
 };
 
@@ -117,6 +118,7 @@ export function installDashboard(app, storage, configuredOrigin = process.env.OV
     res.type('html').send(assets.html);
   });
   app.get('/app/app.css', (_req, res) => res.type('css').send(assets.css));
+  app.get('/app/trace.mjs', (_req, res) => res.type('js').send(assets.trace));
   app.get('/app/app.mjs', (_req, res) => res.type('js').send(assets.js));
 
   const auth = express.Router();

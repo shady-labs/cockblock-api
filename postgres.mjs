@@ -193,13 +193,23 @@ export function createPostgresStorage(db) {
     async function publicStatus(_name, now = Date.now()) {
       const settings = await page();
       if (!settings?.enabled) return null;
-      const monitored = await all(
-        'SELECT m.id,m.name,CASE WHEN m.paused THEN \'paused\' ELSE m.state END AS state,' +
-        " (COUNT(c.time) FILTER (WHERE c.state<>'down')) * 100.0 / NULLIF(COUNT(c.time),0) AS uptime " +
-        'FROM overline.monitors m LEFT JOIN overline.checks c ON c.workspace=m.workspace AND c.monitor=m.id' +
-        " AND c.time >= $2 AND c.state<>'pending' WHERE m.workspace=$1 AND m.published GROUP BY m.workspace,m.id ORDER BY m.created,m.id",
-        now - 90 * day
-      );
+      const monitored = await all(`
+        SELECT m.id, m.name, CASE WHEN m.paused THEN 'paused' ELSE m.state END AS state,
+               history.uptime, history.daily
+        FROM overline.monitors m
+        CROSS JOIN LATERAL (
+          SELECT 100.0 * sum(passing) / sum(total) AS uptime,
+                 json_object_agg(bucket, 100.0 * passing / total) AS daily
+          FROM (
+            SELECT c.time / 86400000 AS bucket, count(*) AS total,
+                   count(*) FILTER (WHERE c.state <> 'down') AS passing
+            FROM overline.checks c
+            WHERE c.workspace = m.workspace AND c.monitor = m.id
+              AND c.time BETWEEN $2 AND $3 AND c.state <> 'pending'
+            GROUP BY bucket
+          ) samples
+        ) history
+        WHERE m.workspace = $1 AND m.published ORDER BY m.created, m.id`, now - 90 * day, now);
       const components = [
         ...monitored.map(item => ({ ...item, uptime: item.uptime == null ? null : Number(item.uptime) })),
         ...(await listComponents()).map(item => ({ ...item, uptime: null, source: 'manual' }))

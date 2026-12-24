@@ -149,7 +149,11 @@ async function exerciseLifecycle(t, storage) {
   assert.ok(!Object.hasOwn((await request('/v1/monitors', { key: alpine })).items[0], 'recentChecks'));
   assert.deepEqual((await request('/v1/monitors?recentChecks=2', { key: harbor })).items, []);
   await request('/v1/monitors?recentChecks=31', { key: alpine, status: 400 });
-  assert.match(await request('/status/alpine'), /<meter class="uptime-meter"/);
+  const chart = await request('/status/alpine');
+  assert.equal(chart.match(/data-info=/g).length, 90);
+  assert.match(chart, /UTC · No checks/);
+  assert.match(chart, /UTC · [0-9.]+% uptime/);
+  assert.doesNotMatch(JSON.stringify(await request('/status/alpine/data')), /"daily":/);
 
   const db = workspace('alpine');
   assert.equal((await db.monitor(monitor.id)).state, 'operational');
@@ -187,7 +191,7 @@ async function exerciseLifecycle(t, storage) {
   const page = await request('/status/harbor');
   assert.match(page, /Maintenance in progress/);
   assert.match(page, /Affected component · Dashboard/);
-  assert.doesNotMatch(page, /No check history|Internal note|<meter /);
+  assert.doesNotMatch(page, /No check history|Internal note|data-info=/);
   await request('/v1/incidents/' + incident.id + '/updates', {
     method: 'POST', key: harbor, status: 204, body: { state: 'resolved', message: 'Maintenance complete.' }
   });

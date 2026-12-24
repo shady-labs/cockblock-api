@@ -192,11 +192,19 @@ function openWorkspace(slug) {
   function publicStatus(name, now = Date.now()) {
     if (getSetting('enabled', '0') !== '1') return null;
     const components = db.all('SELECT id,name,state,paused FROM monitors WHERE published=1 ORDER BY created,id').map(item => {
-      const checks = db.get(
-        "SELECT count(*) AS total,sum(CASE WHEN state<>'down' THEN 1 ELSE 0 END) AS passing FROM checks " +
-        "WHERE monitor=? AND time>=? AND state<>'pending'", item.id, now - 90 * day
-      );
-      return { id: item.id, name: item.name, state: item.paused ? 'paused' : item.state, uptime: checks.total ? 100 * checks.passing / checks.total : null };
+      const checks = db.get(`
+        SELECT 100.0 * sum(passing) / sum(total) AS uptime,
+               json_group_object(bucket, 100.0 * passing / total) AS daily
+        FROM (
+          SELECT time / 86400000 AS bucket, count(*) AS total,
+                 count(*) FILTER (WHERE state <> 'down') AS passing
+          FROM checks WHERE monitor=? AND time BETWEEN ? AND ? AND state <> 'pending'
+          GROUP BY bucket
+        )`, item.id, now - 90 * day, now);
+      return {
+        id: item.id, name: item.name, state: item.paused ? 'paused' : item.state,
+        uptime: checks.uptime, daily: JSON.parse(checks.daily)
+      };
     });
     components.push(...listComponents().map(item => ({ ...item, uptime: null, source: 'manual' })));
     const visible = new Set(components.map(item => item.id));
