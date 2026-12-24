@@ -1,6 +1,6 @@
 
-import { catalog, workspacePool } from './storage.mjs';
-import { createPostgresStorage, postgresDriver } from './postgres.mjs';
+import { catalog, workspacePool } from './sqlite/index.mjs';
+import { createPostgresStorage, postgresDriver } from './postgres/index.mjs';
 
 export function sqliteStorage() {
   const registry = catalog();

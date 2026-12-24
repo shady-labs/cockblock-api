@@ -1,5 +1,5 @@
 
-import { runtimeStorage } from './runtime-storage.mjs';
+import { runtimeStorage } from './src/database/runtime.mjs';
 
 const [mode, slug, ...title] = process.argv.slice(2);
 if (!['create', 'rotate'].includes(mode) || !/^[a-z][a-z0-9-]{2,39}$/.test(slug ?? '')) {

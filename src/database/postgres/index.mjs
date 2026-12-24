@@ -1,93 +1,14 @@
+import { publicStatusReader } from './public-status.mjs';
+import { createAdmin } from '../../modules/admin/service.mjs';
+import { createAccounts } from '../../modules/auth/service.mjs';
 
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { createAdmin } from './admin.mjs';
-import { createAccounts } from './accounts.mjs';
-
-const day = 86_400_000;
-const leaseTime = 90_000;
-const hash = value => createHash('sha256').update(value).digest('hex');
-const token = () => 'ovl_' + randomBytes(32).toString('base64url');
-const rows = async (db, sql, ...params) => (await db.query(sql, params)).rows;
-const one = async (db, sql, ...params) => (await rows(db, sql, ...params))[0];
-const changed = async (db, sql, ...params) => (await db.query(sql, params)).rowCount > 0;
-
-export async function postgresDriver(connectionString) {
-  const { Pool, types } = await import('pg');
-  const url = new URL(connectionString);
-  if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error('Provide a PostgreSQL connection URL.');
-  for (const setting of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert', 'ssl']) url.searchParams.delete(setting);
-  const certificate = process.env.OVERLINE_DATABASE_CA?.replaceAll('\\n', '\n');
-  const pool = new Pool({
-    connectionString: url.href,
-    ssl: { rejectUnauthorized: true, ...(certificate ? { ca: certificate } : {}) },
-    max: 5,
-    connectionTimeoutMillis: 8000,
-    idleTimeoutMillis: 15_000,
-    allowExitOnIdle: true,
-    types: { getTypeParser: (oid, format) => oid === 20 && format !== 'binary' ? Number : types.getTypeParser(oid, format) }
-  });
-  pool.on('error', error => console.error('Database connection error.', error.code ?? error.name));
-  return {
-    query: (sql, parameters) => pool.query(sql, parameters),
-    async transaction(action) {
-      const client = await pool.connect();
-      try {
-        await client.query('BEGIN');
-        const result = await action(client);
-        await client.query('COMMIT');
-        return result;
-      } catch (error) {
-        await client.query('ROLLBACK');
-        throw error;
-      } finally {
-        client.release();
-      }
-    },
-    close: () => pool.end()
-  };
-}
+import { randomUUID } from 'node:crypto';
+import { day, leaseTime, hash, rows, one, changed } from './query.mjs';
+import { createRegistry } from './registry.mjs';
+export { postgresDriver } from './driver.mjs';
 
 export function createPostgresStorage(db) {
-  const findWorkspace = (slug, client = db) => one(client, 'SELECT slug,name FROM overline.workspaces WHERE slug=$1', slug);
-  const registry = {
-    async provision(slug, name) {
-      const key = token();
-      await db.query('INSERT INTO overline.workspaces (slug,token_hash,name,created) VALUES ($1,$2,$3,$4)', [slug, hash(key), name, Date.now()]);
-      return key;
-    },
-    async rotate(slug) {
-      const key = token();
-      const saved = await changed(db, 'UPDATE overline.workspaces SET token_hash=$1 WHERE slug=$2', hash(key), slug);
-      return saved ? key : null;
-    },
-    authorize: key => one(db, 'SELECT slug,name,self_serve AS "selfServe" FROM overline.workspaces WHERE token_hash=$1', hash(key)),
-    workspace: findWorkspace,
-    workspaces: () => rows(db, 'SELECT slug,name FROM overline.workspaces ORDER BY slug'),
-    servers: slug => rows(db, 'SELECT id,name,history FROM overline.servers WHERE workspace=$1 ORDER BY created,id', slug),
-    addServer: (slug, id, name, key) => db.transaction(async client => {
-      const tenant = await one(client, 'SELECT agent_signup,server_limit FROM overline.workspaces WHERE slug=$1 FOR UPDATE', slug);
-      if (!tenant.agent_signup) throw Object.assign(new Error('Agent enrollment is disabled.'), { status: 403 });
-      const result = await one(client, 'SELECT count(*)::integer AS total FROM overline.servers WHERE workspace=$1', slug);
-      if (result.total >= tenant.server_limit) return false;
-      await client.query('INSERT INTO overline.servers(workspace,id,name,token_hash,created) VALUES ($1,$2,$3,$4,$5)',
-        [slug, id, name, hash(key), Date.now()]);
-      return true;
-    }),
-    claimServer: (code, key, since) => changed(db,
-      'UPDATE overline.servers SET token_hash=$1 WHERE token_hash=$2 AND created>=$3', hash(key), hash(code), since),
-    removeServer: (slug, id) => changed(db, 'DELETE FROM overline.servers WHERE workspace=$1 AND id=$2', slug, id),
-    report: (key, append) => db.transaction(async client => {
-      const row = await one(client, 'SELECT history FROM overline.servers WHERE token_hash=$1 FOR UPDATE', hash(key));
-      if (!row) return false;
-      await client.query('UPDATE overline.servers SET history=$2 WHERE token_hash=$1', [hash(key), JSON.stringify(append(row.history))]);
-      return true;
-    }),
-    workerLastSeen: async () => (await one(db, "SELECT value FROM overline.runtime WHERE key='worker'"))?.value ?? null,
-    workerSeen: now => db.query(
-      "INSERT INTO overline.runtime (key,value) VALUES ('worker',$1) ON CONFLICT (key) DO UPDATE SET value=GREATEST(overline.runtime.value,EXCLUDED.value)",
-      [now]
-    )
-  };
+  const registry = createRegistry(db);
 
   function workspace(slug) {
     const all = (sql, ...values) => rows(db, sql, slug, ...values);
@@ -214,40 +135,7 @@ export function createPostgresStorage(db) {
       'SELECT COALESCE(page_title,name) AS title,page_description AS description,page_enabled AS enabled,page_theme AS theme FROM overline.workspaces WHERE slug=$1'
     );
 
-    async function publicStatus(_name, now = Date.now()) {
-      const settings = await page();
-      if (!settings?.enabled) return null;
-      const monitored = await all(`
-        SELECT m.id, m.name, CASE WHEN m.paused THEN 'paused' ELSE m.state END AS state,
-               history.uptime, history.daily
-        FROM overline.monitors m
-        CROSS JOIN LATERAL (
-          SELECT 100.0 * sum(passing) / sum(total) AS uptime,
-                 json_object_agg(bucket, 100.0 * passing / total) AS daily
-          FROM (
-            SELECT c.time / 86400000 AS bucket, count(*) AS total,
-                   count(*) FILTER (WHERE c.state <> 'down') AS passing
-            FROM overline.checks c
-            WHERE c.workspace = m.workspace AND c.monitor = m.id
-              AND c.time BETWEEN $2 AND $3 AND c.state <> 'pending'
-            GROUP BY bucket
-          ) samples
-        ) history
-        WHERE m.workspace = $1 AND m.published ORDER BY m.created, m.id`, now - 90 * day, now);
-      const components = [
-        ...monitored.map(item => ({ ...item, uptime: item.uptime == null ? null : Number(item.uptime) })),
-        ...(await listComponents()).map(item => ({ ...item, uptime: null, source: 'manual' }))
-      ];
-      const visible = new Set(components.map(item => item.id));
-      return {
-        title: settings.title, description: settings.description, theme: settings.theme, updatedAt: new Date(now).toISOString(),
-        components,
-        incidents: (await incidentList(true)).map(({ id, title, impact, state, opened, resolved, updates, component, monitor }) => ({
-          id, title, impact, state, opened, resolved, updates,
-          ...(visible.has(component ?? monitor) ? { componentId: component ?? monitor } : {})
-        }))
-      };
-    }
+    const publicStatus = publicStatusReader({page, all, listComponents, incidentList});
 
     return {
       monitor, subscription, recordCheck, incidentList, publicStatus, page, listComponents,

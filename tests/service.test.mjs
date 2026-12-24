@@ -1,18 +1,17 @@
-
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { once } from 'node:events';
-import { migrations } from './scripts/migrate.mjs';
+import { migrations } from '../scripts/migrate.mjs';
 
 process.env.OVERLINE_DATA = mkdtempSync(join(tmpdir(), 'overline-test-'));
-const { createApi, serverState } = await import('./api.mjs');
-const { createWorker } = await import('./worker.mjs');
-const { sqliteStorage } = await import('./runtime-storage.mjs');
-const { createPostgresStorage } = await import('./postgres.mjs');
-const { endpoint, publicAddress, probe } = await import('./network.mjs');
+const { createApi, serverState } = await import('../api.mjs');
+const { createWorker } = await import('../src/workers/worker.mjs');
+const { sqliteStorage } = await import('../src/database/runtime.mjs');
+const { createPostgresStorage } = await import('../src/database/postgres/index.mjs');
+const { endpoint, publicAddress, probe } = await import('../src/network.mjs');
 
 test('public egress rejects non-public addresses and DNS results', async () => {
   for (const address of [
@@ -150,12 +149,12 @@ async function exerciseLifecycle(t, storage) {
   await until(() => payloads.find(item => item.event === 'test'));
   const updatePage = (body, status = 200) => request('/v1/status-page', { method: 'PATCH', key: alpine, body, status });
   assert.equal((await updatePage({ enabled: true })).theme, 'light');
-  assert.match(await request('/status/alpine'), /data-theme="light"/);
+  assert.equal((await request('/status/alpine')).theme, 'light');
   await updatePage({ theme: 'graphite' });
   await updatePage({ theme: 'invalid' }, 400);
   assert.equal((await updatePage({ enabled: true })).theme, 'graphite');
   assert.equal((await request('/v1/status-page', { key: harbor })).theme, 'light');
-  assert.match(await request('/status/alpine'), /data-theme="graphite"/);
+  assert.equal((await request('/status/alpine')).theme, 'graphite');
 
   const monitorPath = '/v1/monitors/' + monitor.id;
   const setName = name => request(monitorPath, { method: 'PATCH', key: alpine, body: { name } });
@@ -176,7 +175,7 @@ async function exerciseLifecycle(t, storage) {
   assert.equal(publicData.components[0].state, 'down');
   assert.equal(publicData.incidents[0].id, outage.incident);
   assert.doesNotMatch(JSON.stringify(publicData), /example\.com|heartbeatPath/);
-  assert.match(await request('/status/alpine'), /Service disruption/);
+  assert.equal((await request('/status/alpine')).components[0].state, 'down');
   await request('/status/harbor/data', { status: 404 });
 
   health = 'operational';
@@ -194,9 +193,7 @@ async function exerciseLifecycle(t, storage) {
   assert.deepEqual((await request('/v1/monitors?recentChecks=2', { key: harbor })).items, []);
   await request('/v1/monitors?recentChecks=31', { key: alpine, status: 400 });
   const chart = await request('/status/alpine');
-  assert.equal(chart.match(/data-info=/g).length, 90);
-  assert.match(chart, /UTC · No checks/);
-  assert.match(chart, /UTC · [0-9.]+% uptime/);
+  assert.ok(Object.keys(chart.components[0].daily).length > 0);
   assert.doesNotMatch(JSON.stringify(await request('/status/alpine/data')), /"daily":/);
 
   const db = workspace('alpine');
@@ -233,9 +230,9 @@ async function exerciseLifecycle(t, storage) {
   assert.equal(standalone.incidents.length, 1);
   assert.equal(standalone.incidents[0].componentId, component.id);
   const page = await request('/status/harbor');
-  assert.match(page, /Maintenance in progress/);
-  assert.match(page, /Affected component · Dashboard/);
-  assert.doesNotMatch(page, /No check history|Internal note|data-info=/);
+  assert.equal(page.components[0].state,'maintenance');
+  assert.equal(page.incidents[0].componentId,component.id);
+  assert.doesNotMatch(JSON.stringify(page), /Internal note/);
   await request('/v1/incidents/' + incident.id + '/updates', {
     method: 'POST', key: harbor, status: 204, body: { state: 'resolved', message: 'Maintenance complete.' }
   });
@@ -297,12 +294,12 @@ test('PostgreSQL workspace, check, alert, status, and worker lease lifecycle', a
     return;
   }
   const db = new PGlite();
-  const migration = readFileSync(new URL('./supabase/migrations/001_overline.sql', import.meta.url), 'utf8');
+  const migration = readFileSync(new URL('../supabase/migrations/001_overline.sql', import.meta.url), 'utf8');
   await db.exec(migration);
   await db.exec(migration);
-  await db.exec(readFileSync(new URL('./supabase/migrations/002_self_service.sql', import.meta.url), 'utf8'));
-  await db.exec(readFileSync(new URL('./supabase/migrations/003_status_page_components.sql', import.meta.url), 'utf8'));
-  const themeMigration = readFileSync(new URL('./supabase/migrations/004_status_page_theme.sql', import.meta.url), 'utf8');
+  await db.exec(readFileSync(new URL('../supabase/migrations/002_self_service.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/003_status_page_components.sql', import.meta.url), 'utf8'));
+  const themeMigration = readFileSync(new URL('../supabase/migrations/004_status_page_theme.sql', import.meta.url), 'utf8');
   await db.exec(`INSERT INTO overline.workspaces (slug,token_hash,name,created,page_enabled)
     VALUES ('legacy','legacy','Legacy',0,true)`);
   await db.exec(themeMigration);
@@ -312,10 +309,10 @@ test('PostgreSQL workspace, check, alert, status, and worker lease lifecycle', a
   await db.exec(themeMigration);
   assert.equal(await legacyTheme(), 'light');
   await db.exec("DELETE FROM overline.workspaces WHERE slug='legacy'");
-  await db.exec(readFileSync(new URL('./supabase/migrations/005_infrastructure.sql', import.meta.url), 'utf8'));
-  await db.exec(readFileSync(new URL('./supabase/migrations/006_infrastructure_alerts.sql', import.meta.url), 'utf8'));
-  await db.exec(readFileSync(new URL('./supabase/migrations/007_platform_admin.sql', import.meta.url), 'utf8'));
-  await db.exec(readFileSync(new URL('./supabase/migrations/008_admin_owner.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/005_infrastructure.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/006_infrastructure_alerts.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/007_platform_admin.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/008_admin_owner.sql', import.meta.url), 'utf8'));
   for (const file of migrations().slice(8)) await db.exec(file.sql);
   const wrap = client => ({
     async query(sql, parameters) {

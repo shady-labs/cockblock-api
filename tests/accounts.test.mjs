@@ -1,17 +1,16 @@
-
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { once } from 'node:events';
-import { migrations } from './scripts/migrate.mjs';
+import { migrations } from '../scripts/migrate.mjs';
 
 import express from 'express';
 import { PGlite } from '@electric-sql/pglite';
 import { isoCBOR } from '@simplewebauthn/server/helpers';
-import { createPostgresStorage } from './postgres.mjs';
-import { createRequestHandler } from './api.mjs';
-import { installDashboard } from './app-routes.mjs';
+import { createPostgresStorage } from '../src/database/postgres/index.mjs';
+import { createRequestHandler } from '../api.mjs';
+import { installDashboard } from '../src/modules/auth/routes.mjs';
 
 const b64 = bytes => Buffer.from(bytes).toString('base64url');
 const sha = bytes => createHash('sha256').update(bytes).digest();
@@ -56,11 +55,11 @@ function authenticator(origin) {
 test('passkeys create isolated workspaces and let an owner manage monitors, alerts, and status', async t => {
   const engine = new PGlite();
   for (const file of ['001_overline.sql', '002_self_service.sql', '003_status_page_components.sql', '004_status_page_theme.sql', '005_infrastructure.sql', '006_infrastructure_alerts.sql','007_platform_admin.sql']) {
-    await engine.exec(readFileSync(new URL('./supabase/migrations/' + file, import.meta.url), 'utf8'));
+    await engine.exec(readFileSync(new URL('../supabase/migrations/' + file, import.meta.url), 'utf8'));
   }
   await engine.exec('CREATE ROLE overline_runtime');
-  await engine.exec(readFileSync(new URL('./supabase/migrations/007_platform_admin.sql', import.meta.url), 'utf8'));
-  await engine.exec(readFileSync(new URL('./supabase/migrations/008_admin_owner.sql', import.meta.url), 'utf8'));
+  await engine.exec(readFileSync(new URL('../supabase/migrations/007_platform_admin.sql', import.meta.url), 'utf8'));
+  await engine.exec(readFileSync(new URL('../supabase/migrations/008_admin_owner.sql', import.meta.url), 'utf8'));
   for (const file of migrations().slice(8)) await engine.exec(file.sql);
   const permissions = await engine.query(`SELECT
     has_table_privilege('overline_runtime','overline.platform_admins','SELECT') AS readable,
@@ -114,25 +113,7 @@ test('passkeys create isolated workspaces and let an owner manage monitors, aler
     return { session, device };
   }
 
-  const home = await fetch(base + '/', { headers: { Accept: 'text/html' } });
-  assert.equal(home.status, 200);
-  assert.match(home.headers.get('vary'), /Accept/);
-  const landing = await home.text();
-  assert.match(landing, /Try live demo/);
-  assert.match(landing, /Simulate outage/);
-  const font = await fetch(base + '/app/geist-mono.woff2');
-  assert.equal(font.headers.get('content-type'), 'font/woff2');
-  assert.equal(Buffer.from(await font.arrayBuffer()).subarray(0, 4).toString(), 'wOF2');
   assert.equal((await request('/')).result.service, 'Overline');
-  assert.match(landing, /href="\/docs#mcp"/);
-  const docs = (await request('/docs')).result;
-  assert.match(docs, /id="mcp"/);
-  assert.match(docs, /id="api"/);
-  const demo = await fetch(base + '/demo');
-  assert.match(demo.headers.get('content-security-policy'), /connect-src 'none'/);
-  assert.match(await demo.text(), /<body data-demo>/);
-  assert.equal(demo.headers.get('set-cookie'), null);
-  assert.match((await request('/app')).result, /Create your workspace/);
   await request('/app/api/monitors', { status: 401 });
   await request('/app/auth/register/options', {
     body: { handle: 'untrusted', name: 'Untrusted' }, suppliedOrigin: 'https://another.example', status: 403

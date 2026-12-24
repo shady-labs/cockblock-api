@@ -2,9 +2,9 @@
 import express from 'express';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createRequestHandler } from '../api.mjs';
-import { runtimeStorage } from '../runtime-storage.mjs';
-import { createWorker } from '../worker.mjs';
-import { installDashboard } from '../app-routes.mjs';
+import { runtimeStorage } from './database/runtime.mjs';
+import { createWorker } from './workers/worker.mjs';
+import { installDashboard } from './modules/auth/routes.mjs';
 
 const app = express();
 app.disable('x-powered-by');

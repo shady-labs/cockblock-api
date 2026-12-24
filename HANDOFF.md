@@ -1,0 +1,17 @@
+# Overline API handoff
+
+This is [shady-labs/cockblock-api](https://github.com/shady-labs/cockblock-api), the private backend repository. The [web repository](https://github.com/shady-labs/cockblock) renders the site, dashboard and public status HTML. See the [source map](README.md) and [deployment guide](DEPLOY.md).
+
+## What moved
+
+- api.mjs dispatches workspace routes to src/modules. The auth module verifies passkeys against OVERLINE_APP_ORIGIN, which must be the browser origin. Admin and visit HTML gates return 204 on success. Keep ownership checks on the server and in the database. Workspace visits are one click, limited to 15 minutes and audited.
+- src/database contains PostgreSQL and SQLite adapters. src/workers schedules checks and retries. The Go collector and one-line installer remain under agent/. Keep the installer inputs in the deployment bundle. Docker snapshots, private checks and host metrics are submitted through authenticated reports.
+- Use Node 24 and Go 1.25. Run npm ci, npm test and go -C agent test -race ./... before release. npm start serves the local API and worker on 4388. The dashboard requires PostgreSQL.
+- The combined pilot already has migrations 001–008 and one owner. Its native migration ledger is partial. Keep the frozen baseline, role grants and Vault bootstrap intact. Follow [release setup](RELEASING.md) for 009 onward. OVERLINE_API_CD is opt-in. Never put secrets or per-user grants in Git.
+- Use a dedicated API project. Keep existing Cron pointed at the combined deployment until the controlled cutover. At cutover update the single scheduler to the new API and verify /health. Never duplicate production workers.
+
+## History, checks and rollout
+
+- This master branch was filtered from the combined repo by path. Earlier commit IDs changed. The personal repository retains its original history. Start new branches here and update this file before every push.
+- Local tests passed in both repos. Chrome with a disposable database and a virtual passkey verified the two servers together, including sign-in, role changes, workspace visits, demo navigation, the landing page and public status visibility. Both Actions workflows passed Actionlint. Check the [Actions runs](https://github.com/shady-labs/cockblock-api/actions) for hosted CI results.
+- No hosted cutover was made in this split. The live pilot remains the combined build from 2b26605. Production release automation stays off until project settings, access restrictions and credentials are configured. Review the organization's default admin membership before adding deployment credentials.

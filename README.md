@@ -1,0 +1,64 @@
+# Overline API
+
+Overline’s API, background worker, Supabase migrations and [Linux agent](agent/README.md). The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. The agent lives in `agent/` and uses the installer served by this API.
+
+## Run locally
+
+Use Node.js 24 and Go 1.25. For a local SQLite workspace run
+
+```sh
+npm ci --ignore-scripts
+npm test
+go -C agent test -race ./...
+npm start
+```
+
+Visit [health](http://127.0.0.1:4388/health). Run `npm run provision -- create acme "Acme"` in a second terminal. Store the returned workspace key privately and use it as a bearer token for `/v1`. The SQLite mode supports the API, checks and status data. Passkeys, admin and dashboard sessions require PostgreSQL.
+
+For the full stack follow [database setup](DEPLOY.md). Copy `.env.example` to `.env.local`, set the restricted runtime connection, CA and web origin, then run `node --env-file=.env.local start.mjs`. The default browser origin is `http://localhost:3000`. Run the web project separately. The combined local launcher runs the worker. The separate `npm run api` and `npm run worker` commands support API-only installations. Use a single scheduler per installation.
+
+## Source map
+
+| Path | Responsibility |
+| --- | --- |
+| `api.mjs` | Public endpoints, installer, heartbeat and workspace dispatch |
+| `src/index.mjs` | Vercel entry and protected scheduler endpoint |
+| `src/modules` | Auth, admin, audit, users, workspaces, servers, monitors, incidents, status and alerts |
+| `src/workers` | Scheduling, monitoring and notification retries |
+| `src/database` | SQLite, PostgreSQL driver, registry and workspace storage |
+| `supabase` | Schema, migrations and pilot bootstrap |
+| `agent` | Linux collector, Docker inventory, private checks and installer inputs |
+
+## API reference
+
+| Method and route | Behavior |
+| --- | --- |
+| `GET, POST /v1/servers` | List private server histories or register a server with a name. Creation returns a reporting token once, or a single-use 15-minute code with `"install": true`. |
+| `GET /install.sh` | Download the Linux Docker installer with embedded agent build inputs |
+| `POST /v1/agent/claim` | Exchange the install code as a bearer credential for a plain-text reporting token. |
+| `DELETE /v1/servers/{id}` | Revoke the agent token and delete the server history |
+| `POST /v1/agent/report` | Submit Linux metrics with a server-specific bearer token |
+| `GET /health` | Read API and worker readiness |
+| `GET /v1/workspace` | Read the authenticated workspace |
+| `GET, POST /v1/monitors` | List or create monitors |
+| `GET, PATCH, DELETE /v1/monitors/{id}` | Read, edit, pause, resume, or delete a monitor |
+| `POST /v1/monitors/{id}/check` | Queue a check, subject to the monitor’s rate limits |
+| `GET /v1/monitors/{id}/checks` | Read history with optional `limit` and `before` parameters |
+| `POST /heartbeat/{token}` | Record a successful scheduled job |
+| `GET, POST /v1/webhooks` | List or create webhook rules. Use `event: "infrastructure"` without a monitor ID for all servers |
+| `PATCH, DELETE /v1/webhooks/{id}` | Enable, disable, or delete a rule |
+| `POST /v1/webhooks/{id}/test` | Queue a test delivery |
+| `GET /v1/deliveries` | Read recent delivery results |
+| `GET, POST /v1/incidents` | List incidents or post a manual incident. Use `?published=true` to list incidents eligible for the status page |
+| `POST /v1/incidents/{id}/updates` | Add an incident update or resolve it |
+| `GET, PATCH /v1/status-page` | Read or edit the page title, description, visibility, and public theme (`light` or `graphite`) |
+| `GET, POST /v1/status-page/components` | List manual components and published monitors, or add a manual component |
+| `PATCH, DELETE /v1/status-page/components/{id}` | Edit or remove a manual component |
+| `GET /status/{slug}` and `GET /status/{slug}/data` | Read the published snapshot with daily samples or the compact JSON feed |
+
+To post a manual incident for the public page, send `title`, `impact`, `state`, `message`, and `published: true`. Optionally send `componentId` for a manual component or `monitorId` for a published monitor. The page must also be enabled for visitors to see it.
+
+
+## Project guides
+
+[Contributing](CONTRIBUTING.md) · [Deployment](DEPLOY.md) · [CI/CD](RELEASING.md) · [Handoff](HANDOFF.md) · [Security](SECURITY.md) · [MIT](LICENSE)

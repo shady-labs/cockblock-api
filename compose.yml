@@ -13,7 +13,7 @@ services:
     restart: unless-stopped
   worker:
     build: .
-    command: ["node", "worker.mjs"]
+    command: ["node", "src/workers/worker.mjs"]
     volumes:
       - overline_data:/app/data
     restart: unless-stopped

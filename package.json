@@ -1,6 +1,6 @@
 
 {
-  "name": "overline-service",
+  "name": "cockblock-api",
   "version": "0.1.0",
   "license": "MIT",
   "private": true,
@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node start.mjs",
     "api": "node api.mjs",
-    "worker": "node worker.mjs",
+    "worker": "node src/workers/worker.mjs",
     "provision": "node provision.mjs",
     "test": "node --test"
   },

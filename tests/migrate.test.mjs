@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { migrations, applyPending } from './migrate.mjs';
+import { migrations, applyPending } from '../scripts/migrate.mjs';
 
 test('upgrade the manual baseline once, reject drift and roll back failed releases', async t => {
   const db = new PGlite();

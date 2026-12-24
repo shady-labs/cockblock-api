@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
 const root = dirname(fileURLToPath(import.meta.url));
-export const dataDirectory = resolve(process.env.OVERLINE_DATA || resolve(root, 'data'));
+export const dataDirectory = resolve(process.env.OVERLINE_DATA || resolve(root, '../../../data'));
 export const day = 86_400_000;
 const keyHash = token => createHash('sha256').update(token).digest('hex');
 

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { postgresDriver } from '../postgres.mjs';
+import { postgresDriver } from '../src/database/postgres/index.mjs';
 
 export function migrations() {
   const dir = new URL('../supabase/migrations/', import.meta.url);

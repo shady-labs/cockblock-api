@@ -1,0 +1,13 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.vercel/
+*.pem
+*.key
+.DS_Store
+coverage/
+data/
+overline.env
+agent/overline-agent
+supabase/.temp/

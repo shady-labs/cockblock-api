@@ -1,5 +1,5 @@
-
-import { readFileSync } from 'node:fs';
+import { adminRoutes } from '../admin/routes.mjs';
+import { workspaceRoutes } from '../workspaces/routes.mjs';
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import {
@@ -8,48 +8,7 @@ import {
   verifyAuthenticationResponse,
   verifyRegistrationResponse
 } from '@simplewebauthn/server';
-import { createRequestHandler } from './api.mjs';
-
-const assets = {
-  admin: readFileSync(new URL('./app/admin.html', import.meta.url), 'utf8'),
-  adminJs: readFileSync(new URL('./app/admin.mjs', import.meta.url), 'utf8'),
-  mono: readFileSync(new URL('./app/geist-mono.woff2', import.meta.url)),
-  monoLicense: readFileSync(new URL('./app/geist-mono-LICENSE.txt', import.meta.url), 'utf8'),
-  home: readFileSync(new URL('./app/home.html', import.meta.url), 'utf8'),
-  homeCss: readFileSync(new URL('./app/home.css', import.meta.url), 'utf8'),
-  homeJs: readFileSync(new URL('./app/home.mjs', import.meta.url), 'utf8'),
-  demo: readFileSync(new URL('./app/demo.mjs', import.meta.url), 'utf8'),
-  docs: helpPage('Documentation', readFileSync(new URL('./app/docs.html', import.meta.url), 'utf8')),
-  changelog: helpPage('Changelog', readFileSync(new URL('./app/changelog.html', import.meta.url), 'utf8')),
-  html: readFileSync(new URL('./app/index.html', import.meta.url), 'utf8'),
-  css: readFileSync(new URL('./app/app.css', import.meta.url), 'utf8'),
-  appearance: readFileSync(new URL('./app/appearance.js', import.meta.url), 'utf8'),
-  trace: readFileSync(new URL('./app/trace.mjs', import.meta.url), 'utf8'),
-  js: readFileSync(new URL('./app/app.mjs', import.meta.url), 'utf8')
-};
-
-function helpPage(title, content) {
-  return `<!doctype html>
-<html lang="en" data-theme="light">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${title} · Overline</title>
-  <link rel="icon" href="/overline.svg">
-  <link rel="stylesheet" href="/theme.css">
-  <link rel="stylesheet" href="/app/app.css">
-  <script src="/app/appearance.js" defer></script>
-</head>
-<body class="guide">
-  <header>
-    <a href="/" class="brand"><span class="brand-mark" aria-hidden="true"></span>Overline</a>
-    <nav><a href="/docs">Documentation</a><a href="/changelog">Changelog</a></nav>
-    <a href="/app" class="button primary">Open app ↗</a>
-  </header>
-  <main><h1 class="page-heading">${title}</h1>${content}</main>
-</body>
-</html>`;
-}
+import { createRequestHandler } from '../../../api.mjs';
 
 function fail(status, message) {
   return Object.assign(new Error(message), { status });
@@ -70,7 +29,8 @@ function createInput(body) {
 }
 
 export function installDashboard(app, storage, configuredOrigin = process.env.OVERLINE_APP_ORIGIN) {
-  const origin = new URL(configuredOrigin ?? 'http://localhost:4388');
+  if (process.env.VERCEL && !configuredOrigin) throw new Error('Set OVERLINE_APP_ORIGIN to the web origin');
+  const origin = new URL(configuredOrigin ?? 'http://localhost:3000');
   const secure = origin.protocol === 'https:';
   if ((!secure && origin.hostname !== 'localhost') || origin.pathname !== '/' || origin.search || origin.hash || origin.username || origin.password) {
     throw new Error('OVERLINE_APP_ORIGIN must be an HTTPS origin, or localhost for development.');
@@ -143,35 +103,7 @@ export function installDashboard(app, storage, configuredOrigin = process.env.OV
     res.json(options);
   }
 
-  app.get('/', (req, res, next) => {
-    res.vary('Accept');
-    if (!req.get('accept')?.includes('text/html')) return next();
-    privateHeaders(req, res, () => res.type('html').send(assets.home));
-  });
-  app.get('/demo', privateHeaders, (_req, res) => {
-    res.set('Content-Security-Policy', res.get('Content-Security-Policy') + "; connect-src 'none'");
-    res.type('html').send(assets.html.replace('<body>', '<body data-demo>').replace('Overline · Workspace', 'Overline · Interactive demo'));
-  });
-  app.get('/docs', privateHeaders, (_req, res) => res.type('html').send(assets.docs));
-  app.get('/changelog', privateHeaders, (_req, res) => res.type('html').send(assets.changelog));
   app.use('/app', privateHeaders);
-  app.get('/app', (req, res) => {
-    if (secure && req.get('host') !== origin.host) {
-      res.redirect(302, origin.origin + '/app');
-      return;
-    }
-    res.type('html').send(assets.html);
-  });
-  app.get('/app/geist-mono.woff2', (_req, res) => res.type('font/woff2').send(assets.mono));
-  app.get('/app/geist-mono-LICENSE.txt', (_req, res) => res.type('text/plain').send(assets.monoLicense));
-  app.get('/app/home.css', (_req, res) => res.type('css').send(assets.homeCss));
-  app.get('/app/home.mjs', (_req, res) => res.type('js').send(assets.homeJs));
-  app.get('/app/demo.mjs', (_req, res) => res.type('js').send(assets.demo));
-  app.get('/app/app.css', (_req, res) => res.type('css').send(assets.css));
-  app.get('/app/appearance.js', (_req, res) => res.type('js').send(assets.appearance));
-  app.get('/app/trace.mjs', (_req, res) => res.type('js').send(assets.trace));
-  app.get('/app/app.mjs', (_req, res) => res.type('js').send(assets.js));
-
   const auth = express.Router();
   auth.use(sameOrigin, available, express.json({ limit: '32kb' }));
   app.use('/app/auth', auth);
@@ -273,54 +205,8 @@ export function installDashboard(app, storage, configuredOrigin = process.env.OV
     res.status(204).end();
   });
 
-  auth.post('/workspace/link', async (req, res) => {
-    const identity = await requireSession(req);
-    const key = req.body?.key;
-    if (!/^ovl_[A-Za-z0-9_-]{43}$/.test(key ?? '')) throw fail(400, 'Enter a valid Overline workspace API key.');
-    const slug = await accounts.linkWorkspace(identity, sessionToken(req), key);
-    res.json({ slug });
-  });
-
-  auth.post('/workspace/select', async (req, res) => {
-    await requireSession(req);
-    const slug = req.body?.slug;
-    if (!/^[a-z][a-z0-9-]{2,39}$/.test(slug ?? '')) throw fail(400, 'Select a valid workspace.');
-    await accounts.selectWorkspace(sessionToken(req), slug);
-    res.json({ slug });
-  });
-
-  app.get('/app/admin.mjs', (_req,res) => res.type('js').send(assets.adminJs));
-  const admin = express.Router();
-  app.use('/admin', privateHeaders, sameOrigin, available, admin);
-  admin.get('/', async (req,res) => {
-    try {
-      await storage.admin.check(sessionToken(req));
-      res.type('html').send(assets.admin);
-    } catch (error) {
-      if (error.status === 401) return res.redirect(302, '/app?admin-login');
-      throw error;
-    }
-  });
-  admin.get('/overview', async (req,res) => res.json(await storage.admin.overview(sessionToken(req))));
-  admin.post('/manage', express.json({limit:'4kb'}), async (req,res) =>
-    res.json(await storage.admin.manage(sessionToken(req),req.body)));
-
-  // Visits never change workspace membership or the dashboard session's default workspace.
-  admin.get('/workspace/:visit', async (req,res) => {
-    await storage.admin.visit(sessionToken(req),req.params.visit);
-    res.type('html').send(assets.html.replace('<body>', '<body data-visit>'));
-  });
-  admin.get('/workspace/:visit/context', async (req,res) => {
-    const tenant = await storage.admin.visit(sessionToken(req),req.params.visit);
-    const workspace = { slug:tenant.slug, name:tenant.name, pilot:tenant.selfServe };
-    res.json({user:{name:'Administrator'}, workspace, workspaces:[workspace], expires:tenant.expires});
-  });
-  admin.use('/workspace/:visit/api', async (req,res,next) => {
-    const operation = req.method === 'GET' ? null : req.method + ' ' + req.path.slice(0,120);
-    req.adminTenant = await storage.admin.visit(sessionToken(req),req.params.visit,operation);
-    next();
-  }, createRequestHandler(storage, {accountWorkspace:req => req.adminTenant}));
-
+  workspaceRoutes(auth, { accounts, requireSession, sessionToken, fail });
+  adminRoutes(app, { storage, privateHeaders, sameOrigin, available, sessionToken });
   app.use('/app/api', sameOrigin, available, createRequestHandler(storage, { accountWorkspace: session }));
   app.use(['/app','/admin'], (error, req, res, next) => {
     if (res.headersSent) return next(error);

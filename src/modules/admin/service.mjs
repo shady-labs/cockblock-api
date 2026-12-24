@@ -1,5 +1,7 @@
+import { changeUserAccess } from '../users/access.mjs';
+import { auditWriter } from '../audit/writer.mjs';
 import { createHash, randomUUID } from 'node:crypto';
-import { sessionDuration } from './accounts.mjs';
+import { sessionDuration } from '../auth/service.mjs';
 
 const recent = 60 * 60_000;
 const windowMs = 15 * 60_000;
@@ -25,9 +27,7 @@ export function createAdmin(db) {
       if (!user) reject(403, 'Platform administrator access required.');
       const issued = Number(user.expires) - sessionDuration;
       if (issued < Math.max(Number(user.granted),Number(user.owner_since)) || Date.now()-issued >= recent) reject(401, 'Sign in again with your passkey.');
-      const audit = (action, target, detail = '') => client.query(
-        'INSERT INTO overline.admin_audit(id,actor,action,target,detail,created) VALUES ($1,$2,$3,$4,$5,$6)',
-        [randomUUID(), user.user_id, action, target, detail, Date.now()]);
+      const audit = auditWriter(client, user.user_id);
       return fn({client, user, hash, audit, until: issued + recent});
     });
   }
@@ -87,13 +87,7 @@ export function createAdmin(db) {
         return {};
       }
       if (['suspend','restore','revoke'].includes(action)) {
-        const subject = await one(client,'SELECT handle FROM overline.app_users WHERE id=$1 FOR UPDATE',target);
-        if (!subject) reject(404,'Account not found.');
-        if (await one(client,'SELECT user_id FROM overline.platform_admins WHERE user_id=$1',target)) reject(403,'Administrator accounts are protected.');
-        if (action !== 'revoke') await client.query('UPDATE overline.app_users SET suspended=$2 WHERE id=$1',[target,action==='suspend']);
-        if (action !== 'restore') await client.query('DELETE FROM overline.app_sessions WHERE user_id=$1',[target]);
-        await audit(action,target,subject.handle);
-        return {};
+        return changeUserAccess(client, action, target, audit, reject);
       }
       if (action === 'policy') {
         const {monitors,hooks,servers,agentSignup,webhookSignup} = input;
