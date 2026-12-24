@@ -191,6 +191,9 @@ func (w *Worker) cycle(ctx context.Context) error {
 }
 
 func (w *Worker) prune(ctx context.Context, workspace string, now time.Time) error {
+	if err := postgres.PruneMetrics(ctx, w.pool, workspace, now.UnixMilli()); err != nil {
+		return err
+	}
 	_, err := w.pool.Exec(ctx, "DELETE FROM overline.checks WHERE workspace=$1 AND time<$2", workspace, now.Add(-90*24*time.Hour).UnixMilli())
 	if err != nil {
 		return err

@@ -41,5 +41,6 @@ type Check struct {
 type WorkspaceReader interface {
 	List(ctx context.Context, recent int) ([]Monitor, error)
 	Get(ctx context.Context, id string) (Monitor, error)
+	Analytics(ctx context.Context, id, span string) (any, error)
 	History(ctx context.Context, id string, limit int, before int64) ([]Check, error)
 }

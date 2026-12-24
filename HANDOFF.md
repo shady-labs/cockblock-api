@@ -1,5 +1,11 @@
 # down bad API handoff
 
+## Sprint 3.5 · Observability
+
+Release this API before the web change. The guarded production build applies 009_server_metrics.sql. Verify the applied list, runtime privileges, status history and worker health beyond 90 seconds. Production promotion is pending at PR creation. Rollback restores the previous binary and leaves the additive table intact. Keep the release ledger. Existing agents need no reinstall. Numeric history starts with new reports. The live inventory cache is unchanged.
+
+Go vet and race suites for both modules, isolated TLS PostgreSQL migration, rollback, idempotence, percentiles, privacy, retention, scheduled worker, installer syntax, preview build and runtime preflight passed. A synthetic agent report returned 204 and the authenticated dashboard exercised historical reads. Keep the public feed free of server data and private response details.
+
 ## Radar timeframe history
 
 The allowlisted radar query now groups the existing 90-day check history into sparse rolling buckets. Window totals and chart values come from the same checks. Keep the raw samples for Live. No migration, cron or credential change.

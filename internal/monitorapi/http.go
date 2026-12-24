@@ -17,7 +17,7 @@ import (
 )
 
 var (
-	monitorPath = regexp.MustCompile(`^/v1/monitors/([a-f0-9-]+)(/checks)?$`)
+	monitorPath = regexp.MustCompile(`^/v1/monitors/([a-f0-9-]+)(/checks|/analytics)?$`)
 	decimal     = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$`)
 )
 
@@ -49,6 +49,10 @@ func ServeScopedRead(w http.ResponseWriter, r *http.Request, scope func(context.
 
 		item, err := reader.Get(r.Context(), match[1])
 		if err != nil {
+			return err
+		}
+		if match[2] == "/analytics" {
+			result, err = reader.Analytics(r.Context(), item.ID, r.URL.Query().Get("range"))
 			return err
 		}
 		if match[2] == "" {

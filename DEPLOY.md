@@ -13,6 +13,8 @@ Use a dedicated API project. For the live pilot follow [the current routing guid
 5. In **Connect → Transaction pooler**, copy the exact hostname. This endpoint uses port **6543**. Use **overline_runtime.&lt;project-ref&gt;** as the database username and the **overline_pilot_db_password** secret as its password when constructing **OVERLINE_DATABASE_URL** for Vercel Production.
 6. Set **OVERLINE_DATABASE_CA** to the PEM contents of the official Supabase database CA certificate. Set **OVERLINE_TICK_SECRET** to the **overline_pilot_tick_secret** value and **OVERLINE_APP_ORIGIN** to the public HTTPS origin used for passkeys. Keep credentials in server-side environment settings. Passkeys are bound to this hostname, so choose a stable domain before onboarding customers.
 
+The guarded production build applies migration 009 for numeric server history after the 001–008 baseline. Verify the migration ledger and runtime access before promotion. Existing agents keep reporting unchanged.
+
 The migration creates an **overline** schema. The application uses a server-side database connection with TLS verification. Customer API keys and heartbeat tokens remain separate from the database credential. Use a dedicated Supabase project for this deployment.
 
 [Supabase connection modes](https://supabase.com/docs/guides/database/connecting-to-postgres) · [Supabase TLS verification](https://supabase.com/docs/guides/platform/ssl-enforcement)

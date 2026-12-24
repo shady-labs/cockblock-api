@@ -2,6 +2,14 @@
 
 See [AGENTS.md](AGENTS.md) for Go package ownership, native agents, fixture safety and the production migration gate, local checks and the shared PR workflow.
 
+## Observability
+
+Monitor details accept `GET /v1/monitors/{id}/analytics?range=24h` with 1h, 6h, 24h, 7d, 30d or 90d. Aggregates include counts, mean, minimum, maximum, discrete P95 and P99 plus sparse response buckets. Only completed checks count. Percentiles ignore missing latency. Live uses the existing checks endpoint. Public status snapshots expose availability counts only for published monitors. Use `/status/{slug}/data?history=1` to request the full snapshot.
+
+`GET /v1/servers/{id}/history?range=1h` accepts 1m, 5m, 10m, 15m, 1h, 6h, 24h, 7d, 30d and 90d. The server returns UTC-aligned slots including the current partial interval. Sums and peaks are ordered CPU %, memory %, disk %, inbound kB/s and outbound kB/s. Divide sums by count for averages. Server removal cascades to history.
+
+Migration 009 records numeric history as agents report. Keep the latest 60 inventory reports for live display. The worker prunes raw numeric samples after 24 hours, five-minute totals after seven days, hourly totals after 30 days and daily totals after 90 days. Existing monitor retention stays at 90 days. No agent update or historical backfill is required.
+
 **Public radar** uses GET /v1/radar. It returns the latest 24 observations, check-based uptime over 1, 7, 30 and 90 days and up to 12 automatic outage intervals per selected pilot monitor. Missing history stays empty. The response includes `serverTime` and each monitor’s `nextDue` in Unix milliseconds. The feed caches readings for eight seconds per warm instance. The server clock advances on every request. A due time is a scheduling target, never proof of a new reading. Only the exact pilot entries in `internal/postgres/radar.go` are shared. Protect private checks by keeping them off this list.
 
 HTTP and TCP probes keep their scheduled cadence across probe latency. The worker picks the first future slot and skips missed slots. The existing 30-second cron and available worker capacity determine when due probes actually run. Heartbeats retain their own deadlines.

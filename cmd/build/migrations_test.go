@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -53,7 +54,8 @@ func TestFiles(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	for _, c := range []struct{ name, sql string }{{"999_gap.sql", "select 1"}, {"009_bad.sql", " "}, {"009_bad.sql", "select 1; COMMIT;"}, {files[0].name, "select 1"}} {
+	invalid := fmt.Sprintf("%03d_bad.sql", len(files)+1)
+	for _, c := range []struct{ name, sql string }{{"999_gap.sql", "select 1"}, {invalid, " "}, {invalid, "select 1; COMMIT;"}, {files[0].name, "select 1"}} {
 		path := filepath.Join(dir, "migrations", c.name)
 		if err := os.WriteFile(path, []byte(c.sql), 0600); err != nil {
 			t.Fatal(err)
@@ -84,17 +86,21 @@ func TestLedger(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files = files[:baseline]
-	if names, e := migrate(ctx, db, files); e != nil || len(names) != 0 {
-		t.Fatal("requires an empty test ledger", e)
+	if _, e := migrate(ctx, db, files); e != nil {
+		t.Fatal(e)
 	}
+	if names, e := migrate(ctx, db, files); e != nil || len(names) != 0 {
+		t.Fatal("non-idempotent migrations", e)
+	}
+	next := len(files)
+	fixture := fmt.Sprintf("%03d_fixture.sql", next+1)
 	defer func() {
-		if _, e := db.Pool().Exec(ctx, "DELETE FROM overline_release.applied WHERE name='009_fixture.sql'; DROP TABLE IF EXISTS overline_release.fixture"); e != nil {
+		if _, e := db.Pool().Exec(ctx, "DELETE FROM overline_release.applied WHERE name='"+fixture+"'; DROP TABLE IF EXISTS overline_release.fixture"); e != nil {
 			t.Error(e)
 		}
 	}()
-	files = append(files, migration{"009_fixture.sql", "CREATE TABLE overline_release.fixture(i int); INSERT INTO overline_release.fixture VALUES (1)", "hash"})
-	if _, e := migrate(ctx, db, append(files, migration{"010_fail.sql", "SELECT 1/0", "fail"})); e == nil {
+	files = append(files, migration{fixture, "CREATE TABLE overline_release.fixture(i int); INSERT INTO overline_release.fixture VALUES (1)", "hash"})
+	if _, e := migrate(ctx, db, append(files, migration{fmt.Sprintf("%03d_fail.sql", next+2), "SELECT 1/0", "fail"})); e == nil {
 		t.Fatal("expected rollback")
 	}
 	for _, n := range []int{1, 0} {
@@ -103,11 +109,11 @@ func TestLedger(t *testing.T) {
 			t.Fatal("rollback or idempotence", e)
 		}
 	}
-	files[baseline].hash = "altered"
+	files[next].hash = "altered"
 	if _, e := migrate(ctx, db, files); e == nil {
 		t.Fatal("accepted modified history")
 	}
-	if _, e := migrate(ctx, db, files[:baseline]); e == nil {
+	if _, e := migrate(ctx, db, files[:next]); e == nil {
 		t.Fatal("accepted missing history")
 	}
 }

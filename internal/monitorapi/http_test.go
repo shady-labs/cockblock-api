@@ -24,6 +24,7 @@ func (testReader) Get(_ context.Context, id string) (Monitor, error) {
 	}
 	return Monitor{ID: id, Status: "pending"}, nil
 }
+func (testReader) Analytics(context.Context, string, string) (any, error) { return nil, nil }
 func (testReader) History(context.Context, string, int, int64) ([]Check, error) {
 	return nil, nil
 }
