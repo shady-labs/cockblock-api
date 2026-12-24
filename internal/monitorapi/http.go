@@ -17,22 +17,13 @@ import (
 )
 
 var (
-	workspaceBearer = regexp.MustCompile(`(?i)^Bearer (ovl_[a-zA-Z0-9_-]{43})$`)
-	monitorPath     = regexp.MustCompile(`^/v1/monitors/([a-f0-9-]+)(/checks)?$`)
-	decimal         = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$`)
+	monitorPath = regexp.MustCompile(`^/v1/monitors/([a-f0-9-]+)(/checks)?$`)
+	decimal     = regexp.MustCompile(`^[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?$`)
 )
 
-type Handler struct {
-	store  Store
-	logger *slog.Logger
-	now    func() time.Time
-}
-
-func New(store Store, logger *slog.Logger) *Handler {
-	return &Handler{store: store, logger: logger, now: time.Now}
-}
-
-func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+// ServeScopedRead reuses the deployed pagination, cursor and response contract
+// for monitor reads from an already authorized workspace.
+func ServeScopedRead(w http.ResponseWriter, r *http.Request, scope func(context.Context, func(WorkspaceReader) error) error) {
 	path := r.URL.EscapedPath()
 	match := monitorPath.FindStringSubmatch(path)
 	list := path == "/v1/monitors"
@@ -40,19 +31,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		apihttp.JSON(w, http.StatusNotFound, errorBody{"Resource not found."})
 		return
 	}
-	key := workspaceBearer.FindStringSubmatch(r.Header.Get("Authorization"))
-	if key == nil {
-		unauthorized(w, false)
-		return
-	}
-	h.read(w, r, list, match, func(read func(WorkspaceReader) error) error {
-		return h.store.ReadWorkspace(r.Context(), key[1], read)
-	}, false)
-}
-
-func (h *Handler) read(w http.ResponseWriter, r *http.Request, list bool, match []string, workspace func(func(WorkspaceReader) error) error, dashboard bool) {
 	var result any
-	err := workspace(func(reader WorkspaceReader) error {
+	err := scope(r.Context(), func(reader WorkspaceReader) error {
 		query := r.URL.RawQuery
 		if list {
 			limit, err := integer(query, "recentChecks", 0, 1, 30)
@@ -79,7 +59,7 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, list bool, match 
 		if err != nil {
 			return err
 		}
-		before, err := integer(query, "before", h.now().UnixMilli()+1, 1, 9_007_199_254_740_991)
+		before, err := integer(query, "before", time.Now().UnixMilli()+1, 1, 9_007_199_254_740_991)
 		if err != nil {
 			return err
 		}
@@ -94,14 +74,13 @@ func (h *Handler) read(w http.ResponseWriter, r *http.Request, list bool, match 
 	switch {
 	case err == nil:
 		apihttp.JSON(w, http.StatusOK, result)
-	case errors.Is(err, ErrUnauthorized):
-		unauthorized(w, dashboard)
+
 	case errors.Is(err, ErrNotFound):
 		apihttp.JSON(w, http.StatusNotFound, errorBody{"Resource not found."})
 	case errors.As(err, &invalid):
 		apihttp.JSON(w, http.StatusBadRequest, errorBody{invalid.Error()})
 	default:
-		h.logger.Error("monitor read failed", "path_kind", routeKind(list, match))
+		slog.Error("monitor read failed", "path_kind", routeKind(list, match))
 		apihttp.JSON(w, http.StatusInternalServerError, errorBody{"Unexpected service error."})
 	}
 }
@@ -168,29 +147,4 @@ func parseNumber(value string) (float64, error) {
 		return 0, strconv.ErrSyntax
 	}
 	return strconv.ParseFloat(value, 64)
-}
-
-func unauthorized(w http.ResponseWriter, dashboard bool) {
-	w.Header().Set("WWW-Authenticate", `Bearer realm="overline"`)
-	message := "A valid workspace API key is required."
-	if dashboard {
-		message = "Sign in to continue."
-	}
-	apihttp.JSON(w, http.StatusUnauthorized, errorBody{message})
-}
-
-// ServeScopedRead reuses the deployed pagination, cursor and response contract
-// for monitor reads from an already authorized workspace.
-func ServeScopedRead(w http.ResponseWriter, r *http.Request, scope func(context.Context, func(WorkspaceReader) error) error) {
-	path := r.URL.EscapedPath()
-	match := monitorPath.FindStringSubmatch(path)
-	list := path == "/v1/monitors"
-	if r.Method != http.MethodGet || (!list && match == nil) {
-		apihttp.JSON(w, http.StatusNotFound, errorBody{"Resource not found."})
-		return
-	}
-	h := &Handler{logger: slog.Default(), now: time.Now}
-	h.read(w, r, list, match, func(read func(WorkspaceReader) error) error {
-		return scope(r.Context(), read)
-	}, false)
 }

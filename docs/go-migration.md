@@ -1,6 +1,6 @@
 # Go service and cutover checks
 
-The PostgreSQL HTTP service and worker share a bounded pgx pool and the existing schema. `main.go` and `cmd/api-go` both call `internal/service.Main`. The browser origin, workspace keys, agent token hashes, public page URLs, Cron URL and owner function stay in place.
+The PostgreSQL HTTP service and worker share a bounded pgx pool and the existing schema. The single API entry point in `main.go` calls `internal/service.Main`. The browser origin, workspace keys, agent token hashes, public page URLs, Cron URL and owner function stay in place.
 
 ## Request boundaries
 

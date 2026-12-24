@@ -69,7 +69,7 @@ func Text(value any, field string, max int, optional bool) (string, *Error) {
 }
 
 // Keep only the first validation failure so compound requests surface errors
-// in the same order as the Node handlers.
+// in the same order as the original handlers.
 type input struct {
 	values map[string]any
 	err    error

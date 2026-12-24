@@ -18,7 +18,16 @@ type reader struct {
 }
 
 const columns = `m.id,m.name,m.kind,m.target,m.state,m.period,m.timeout,m.slow,
-	m.threshold,m.published,m.paused,m.checked,m.created`
+	m.threshold,m.published,m.paused,m.checked,m.created,
+ CASE WHEN w.page_enabled AND m.published THEN
+   CASE WHEN c.id IS NULL THEN 'status' ELSE 'both' END
+ WHEN c.id IS NOT NULL THEN 'radar' ELSE 'private' END`
+
+// The status page can show paused monitors. Radar only shows active,
+// explicitly listed checks while the workspace page is enabled.
+const monitorSource = ` FROM overline.monitors m
+ JOIN overline.workspaces w ON w.slug=m.workspace
+ LEFT JOIN catalog c ON w.page_enabled AND ` + radarMatch
 
 type scanner interface{ Scan(...any) error }
 
@@ -28,7 +37,7 @@ func scanMonitor(row scanner, includeRecent bool) (monitorapi.Monitor, error) {
 	fields := []any{
 		&item.ID, &item.Name, &item.Type, &item.Target, &item.Status, &item.IntervalSeconds,
 		&item.TimeoutSeconds, &item.SlowMS, &item.FailureThreshold, &item.Published, &item.Paused,
-		&item.CheckedAt, &item.CreatedAt,
+		&item.CheckedAt, &item.CreatedAt, &item.Visibility,
 	}
 	if includeRecent {
 		fields = append(fields, &recent)
@@ -50,17 +59,18 @@ func scanMonitor(row scanner, includeRecent bool) (monitorapi.Monitor, error) {
 }
 
 func (r reader) List(_ context.Context, recent int) ([]monitorapi.Monitor, error) {
-	query := "SELECT " + columns + " FROM overline.monitors m WHERE m.workspace=$1 ORDER BY m.created,m.id"
-	args := []any{r.workspace}
+	fields, source := columns, monitorSource
+	args := append(catalogArgs(), r.workspace)
 	if recent > 0 {
-		query = "SELECT " + columns + `, history.samples
-			FROM overline.monitors m CROSS JOIN LATERAL (
-				SELECT COALESCE(json_agg(c ORDER BY c.time DESC), '[]'::json) AS samples
-				FROM (SELECT time,state,latency FROM overline.checks
-					WHERE workspace=m.workspace AND monitor=m.id ORDER BY time DESC LIMIT $2) c
-			) history WHERE m.workspace=$1 ORDER BY m.created,m.id`
+		fields += ", history.samples"
+		source += ` CROSS JOIN LATERAL (
+ SELECT COALESCE(json_agg(h ORDER BY h.time DESC), '[]'::json) AS samples
+ FROM (SELECT time,state,latency FROM overline.checks
+ WHERE workspace=m.workspace AND monitor=m.id ORDER BY time DESC LIMIT $6) h
+ ) history`
 		args = append(args, recent)
 	}
+	query := radarCatalog + " SELECT " + fields + source + " WHERE m.workspace=$5 ORDER BY m.created,m.id"
 	rows, err := r.tx.Query(r.ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -78,7 +88,7 @@ func (r reader) List(_ context.Context, recent int) ([]monitorapi.Monitor, error
 }
 
 func (r reader) Get(_ context.Context, id string) (monitorapi.Monitor, error) {
-	item, err := scanMonitor(r.tx.QueryRow(r.ctx, "SELECT "+columns+" FROM overline.monitors m WHERE m.workspace=$1 AND m.id=$2", r.workspace, id), false)
+	item, err := scanMonitor(r.tx.QueryRow(r.ctx, radarCatalog+" SELECT "+columns+monitorSource+" WHERE m.workspace=$5 AND m.id=$6", append(catalogArgs(), r.workspace, id)...), false)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return item, monitorapi.ErrNotFound
 	}

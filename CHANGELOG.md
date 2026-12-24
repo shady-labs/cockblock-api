@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Expose effective monitor visibility on authenticated reads. Share radar selection across queries and remove duplicate startup and session paths.
+
 - Document Go package ownership, native agents, fixture safety and the production migration gate in AGENTS.md alongside the shared branch, verification and release workflow.
 
 - Add a read-only pilot radar feed with recent checks, observed availability and outage times. Use lowercase down bad in product text.

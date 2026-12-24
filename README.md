@@ -2,7 +2,9 @@
 
 See [AGENTS.md](AGENTS.md) for Go package ownership, native agents, fixture safety and the production migration gate, local checks and the shared PR workflow.
 
-**Public radar** uses GET /v1/radar. It returns the latest 24 observations, check-based uptime over 1, 7, 30 and 90 days and up to 12 automatic outage intervals per selected pilot monitor. Missing history stays empty. Only the exact pilot entries in internal/service/radar.go are shared. Protect private checks by keeping them off this list.
+**Public radar** uses GET /v1/radar. It returns the latest 24 observations, check-based uptime over 1, 7, 30 and 90 days and up to 12 automatic outage intervals per selected pilot monitor. Missing history stays empty. Only the exact pilot entries in `internal/postgres/radar.go` are shared. Protect private checks by keeping them off this list.
+
+Authenticated monitor list and detail reads include `visibility` as `private`, `status`, `radar` or `both`. The stored `published` flag selects status page membership. Disabling the page hides both public surfaces. Pausing a monitor removes it from radar. Allow for the public feed cache when changing visibility.
 
 down bad’s API, background worker, Supabase migrations and [Linux, Windows and macOS agent](agent/README.md). The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. Native builds come from [GitHub Releases](https://github.com/shady-labs/cockblock-api/releases).
 
@@ -33,7 +35,6 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 .
 ├── main.go                  Go HTTP service and optional local worker
 ├── cmd/
-│   ├── api-go/              Alternate API entry point
 │   ├── build/               Installer packaging, migration checks and preflight
 │   ├── provision/           Create a workspace or rotate its API key
 │   ├── smoke/               Read-only release checks
@@ -44,7 +45,7 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 │   ├── identity/            Passkeys, workspaces and administration
 │   ├── agents/              Enrollment and metrics ingestion
 │   ├── features/            Monitor, incident, status and webhook operations
-│   ├── monitorapi/          Monitor queries
+│   ├── monitorapi/          Workspace-scoped monitor reads
 │   ├── publicapi/           Health, public snapshots and heartbeat ingestion
 │   ├── postgres/            Verified TLS pool and data access
 │   ├── network/             Destination rules and probe transport

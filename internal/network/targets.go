@@ -11,7 +11,7 @@ import (
 )
 
 // Endpoint canonicalizes before validating IPs so alternate IPv4 spellings,
-// Unicode domains, escapes and dot segments follow the same URL rules as Node.
+// Unicode domains, escapes and dot segments follow the WHATWG URL rules.
 func Endpoint(value string) (string, error) {
 	target, err := whatwg.Parse(value)
 	if err != nil {

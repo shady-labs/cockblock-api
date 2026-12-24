@@ -7,7 +7,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/hex"
+
 	"errors"
 	"log/slog"
 	"net/http"
@@ -15,7 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/shady-labs/cockblock-api/internal/agents"
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
 	"github.com/shady-labs/cockblock-api/internal/features"
@@ -69,7 +68,7 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 		return nil, err
 	}
 	receiverPath := "/internal/test-alert/" + receiver(secret)
-	radar := radarHandler(func(ctx context.Context) ([]radarItem, error) { return readRadar(ctx, store) })
+	radar := radarHandler(store.Radar)
 	routes := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.EscapedPath()
 		switch {
@@ -103,11 +102,8 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 				failure(w, 401, unauthorized)
 				return
 			}
-			digest := sha256.Sum256([]byte(key[1]))
-			var slug, name string
-			var selfServe bool
-			err := pool.QueryRow(r.Context(), "SELECT slug,name,self_serve FROM overline.workspaces WHERE token_hash=$1", hex.EncodeToString(digest[:])).Scan(&slug, &name, &selfServe)
-			if errors.Is(err, pgx.ErrNoRows) {
+			access, err := store.ResolveWorkspace(r.Context(), key[1])
+			if errors.Is(err, postgres.ErrUnknownWorkspace) {
 				failure(w, 401, unauthorized)
 				return
 			}
@@ -116,10 +112,10 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 				return
 			}
 			if path == "/v1/workspace" && r.Method == "GET" {
-				apihttp.JSON(w, 200, map[string]any{"slug": slug, "name": name, "selfServe": selfServe})
+				apihttp.JSON(w, 200, access)
 				return
 			}
-			workspace(w, r, slug)
+			workspace(w, r, access.Slug)
 		default:
 			failure(w, 404, "Resource not found.")
 		}
