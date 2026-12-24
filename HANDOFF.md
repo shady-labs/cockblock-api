@@ -22,7 +22,7 @@ Verified both GitHub repos by cloning master into separate local folders. Each h
 
 ## Native Git deployments
 
-Vercel builds `master` pushes and merges for production in `team-shady/cockblock-api`. Other branches get preview URLs. Keep `OVERLINE_API_CD` unset to avoid duplicate releases. GitHub Actions checks run independently and do not gate native builds. Native builds do not run migrations or move the scheduler. Configure a separate preview database and app origin before testing authenticated requests. Keep pilot credentials out of previews.
+Vercel builds `master` pushes and merges for production in `team-shady/cockblock-api`. Other branches get preview URLs. Keep `OVERLINE_API_CD` unset to avoid duplicate releases. GitHub Actions checks run independently and do not gate native builds. Native production builds run pending migrations. The existing scheduler stays in place. Configure a separate preview database and app origin before testing authenticated requests. Keep pilot credentials out of previews.
 
 ## Live pilot routing
 
@@ -34,8 +34,10 @@ For a service regression restore its previous working team deployment. For a rou
 
 The [README directory tree](README.md#repository-structure) was checked against tracked paths. Update it when moving components. This documentation update requires no deployment.
 
-## Pending Supabase migration automation
+## Supabase migration automation
 
-This branch prepares native Vercel migration checks for backend master. Production still uses manual migrations. GitHub Actions was blocked by the organization billing lock during setup. The one-time role changes passed a rolled-back rehearsal. No migration login or ledger was installed. Before merging, get explicit authorization for the table and function ownership change and Vercel production credential, then follow [release setup](RELEASING.md#supabase-migrations-on-master). Without these settings a production build will fail closed. Keep the restricted API login unchanged. Test a no-op master build against the existing eight migrations and verify /health after activation.
+Backend master builds use Vercel's npm run build to check and apply pending migrations before the API publishes. The GitHub Actions release flag stays off. Preview builds validate files only. See [release instructions](RELEASING.md#supabase-migrations-on-master).
 
-The Express project runs the gate through npm run build. Look for “Migration checks complete” in Vercel logs.
+The pilot already has 001–008. Start with 009 and never replay the baseline. The one-time setup transferred the 20 application tables and change_admin function to overline_migrator. Its credentials are scoped to the production API project, including server functions. Keep master access limited to trusted contributors. The runtime role remains separate. A transactional write probe rolled back cleanly and the runtime role cannot access overline_release.applied or insert admin grants.
+
+Check Vercel logs for “Migration checks complete: production” and the applied file list. Verify /health after a release. If a build fails after SQL commits, use a backward-compatible forward migration. Do not rerun setup-migrator.sql on the pilot.

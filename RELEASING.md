@@ -4,7 +4,7 @@ Vercel builds `master` pushes and merges for production in `team-shady/cockblock
 
 ## Supabase migrations on master
 
-Activation requires the one-time role setup and Vercel production secrets below before merging this branch.
+The pilot role and production secrets are configured. Run the one-time setup only for a new environment.
 
 Add the next file under `supabase/migrations/`, starting with `009_short_description.sql`. Keep numbers contiguous and applied files immutable. Leave transaction control to the runner. Use backward-compatible SQL so the previous API can run during deployment. Grant only the runtime privileges needed for new objects. Run `npm test` before pushing. Preview builds validate file names and the frozen baseline without connecting to production.
 

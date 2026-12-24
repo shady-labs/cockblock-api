@@ -51,6 +51,7 @@ cockblock-api/
 ├── supabase/
 │   ├── migrations/                  # Ordered SQL migrations
 │   ├── baseline.sha256              # Checksums for migrations 001–008
+│   ├── setup-migrator.sql           # One-time migration role and ledger setup
 │   └── pilot.sql                    # Initial pilot setup
 ├── api.mjs                          # API routing, installer and heartbeat endpoints
 ├── start.mjs                        # Local API and worker launcher
