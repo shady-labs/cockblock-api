@@ -107,8 +107,17 @@ test('passkeys create isolated workspaces and let an owner manage monitors, aler
   const home = await fetch(base + '/', { headers: { Accept: 'text/html' } });
   assert.equal(home.status, 200);
   assert.match(home.headers.get('vary'), /Accept/);
-  assert.match(await home.text(), /Try live demo/);
+  const landing = await home.text();
+  assert.match(landing, /Try live demo/);
+  assert.match(landing, /Simulate outage/);
+  const font = await fetch(base + '/app/geist-mono.woff2');
+  assert.equal(font.headers.get('content-type'), 'font/woff2');
+  assert.equal(Buffer.from(await font.arrayBuffer()).subarray(0, 4).toString(), 'wOF2');
   assert.equal((await request('/')).result.service, 'Overline');
+  assert.match(landing, /href="\/docs#mcp"/);
+  const docs = (await request('/docs')).result;
+  assert.match(docs, /id="mcp"/);
+  assert.match(docs, /id="api"/);
   const demo = await fetch(base + '/demo');
   assert.match(demo.headers.get('content-security-policy'), /connect-src 'none'/);
   assert.match(await demo.text(), /<body data-demo>/);

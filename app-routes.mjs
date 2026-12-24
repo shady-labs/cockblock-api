@@ -11,6 +11,8 @@ import {
 import { createRequestHandler } from './api.mjs';
 
 const assets = {
+  mono: readFileSync(new URL('./app/geist-mono.woff2', import.meta.url)),
+  monoLicense: readFileSync(new URL('./app/geist-mono-LICENSE.txt', import.meta.url), 'utf8'),
   home: readFileSync(new URL('./app/home.html', import.meta.url), 'utf8'),
   homeCss: readFileSync(new URL('./app/home.css', import.meta.url), 'utf8'),
   homeJs: readFileSync(new URL('./app/home.mjs', import.meta.url), 'utf8'),
@@ -158,6 +160,8 @@ export function installDashboard(app, storage, configuredOrigin = process.env.OV
     }
     res.type('html').send(assets.html);
   });
+  app.get('/app/geist-mono.woff2', (_req, res) => res.type('font/woff2').send(assets.mono));
+  app.get('/app/geist-mono-LICENSE.txt', (_req, res) => res.type('text/plain').send(assets.monoLicense));
   app.get('/app/home.css', (_req, res) => res.type('css').send(assets.homeCss));
   app.get('/app/home.mjs', (_req, res) => res.type('js').send(assets.homeJs));
   app.get('/app/demo.mjs', (_req, res) => res.type('js').send(assets.demo));
