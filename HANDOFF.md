@@ -1,5 +1,9 @@
 # down bad API handoff
 
+## Agent workflow
+
+[AGENTS.md](AGENTS.md) now documents Go package ownership, native agents, fixture safety and the production migration gate. Keep the shared workflow aligned with the companion repo. Go vet and race suites passed in both modules, along with installer syntax and the preview build. Optional PostgreSQL fixtures were not configured. This documentation change follows the normal PR and Vercel release path. No application, schema or credential changes.
+
 ## Public radar
 
 The pilot now runs ten HTTPS monitors, including eight new two-minute checks. The direct GitHub API rejects the anonymous probe, so use GitHub Status API. The new third-party checks stay off the service status page. Radar publication is independent of the published flag. Pause, rename or remove an entry to stop radar sharing, or disable the pilot page for the entire feed. The cache lasts up to 25 seconds. Never return targets, raw errors, credentials, incident messages or other tenants.

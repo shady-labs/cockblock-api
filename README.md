@@ -1,5 +1,7 @@
 # down bad API
 
+See [AGENTS.md](AGENTS.md) for Go package ownership, native agents, fixture safety and the production migration gate, local checks and the shared PR workflow.
+
 **Public radar** uses GET /v1/radar. It returns the latest 24 observations, check-based uptime over 1, 7, 30 and 90 days and up to 12 automatic outage intervals per selected pilot monitor. Missing history stays empty. Only the exact pilot entries in internal/service/radar.go are shared. Protect private checks by keeping them off this list.
 
 down bad’s API, background worker, Supabase migrations and [Linux, Windows and macOS agent](agent/README.md). The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. Native builds come from [GitHub Releases](https://github.com/shady-labs/cockblock-api/releases).

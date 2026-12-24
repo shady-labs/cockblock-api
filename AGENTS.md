@@ -1,7 +1,35 @@
-# Cockblock API
+# down bad API
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md), [HANDOFF.md](HANDOFF.md), and the feature documentation before editing.
+Read [CONTRIBUTING.md](CONTRIBUTING.md), [HANDOFF.md](HANDOFF.md), the [Go verification guide](docs/go-migration.md) and relevant feature docs before editing.
 
-Update the root [README.md](README.md), [HANDOFF.md](HANDOFF.md), and [CHANGELOG.md](CHANGELOG.md) for every change set before committing or pushing. Keep README instructions and behavior current. Record verification, rollout status, and open work in HANDOFF. Add an Unreleased changelog entry summarizing the change.
+## Backend boundaries
 
-Preserve the deployed API contract during the Go migration. Follow the compatibility gates in [docs/go-migration.md](docs/go-migration.md).
+- Use Go 1.25, standard library HTTP and pgx with TLS PostgreSQL on Supabase. Keep the API, worker, native agent, builds, migration runner, provisioning and verification tools in Go. Do not restore Node, npm, Express or SQLite here. React, TypeScript, Zustand, Express and esbuild belong in [the web repo](https://github.com/shady-labs/cockblock).
+- Wire routes in `internal/service`. Keep passkeys, sessions and admin checks in `internal/identity`, workspace operations in `internal/features`, monitor reads in `internal/monitorapi`, public endpoints in `internal/publicapi` and shared storage in `internal/postgres`. Enforce authorization and tenant isolation on the server. Keep public responses explicitly scoped, including the pilot radar allowlist.
+- Keep enrollment and reporting in `internal/agents` and Linux, Windows and macOS clients in the separate `agent/` Go module. Preserve installer compatibility. Use `internal/worker`, `internal/network` and `internal/outbox` for scheduling, probes and webhook delivery. Keep one production scheduler. Never run local polling against the pilot.
+- Append the next consecutively numbered SQL file in `supabase/migrations/`. Preserve applied files and the frozen baseline. Leave transaction control to `cmd/build`. Use backward-compatible changes and keep runtime and migration roles separate.
+- Vercel builds this repo in `team-shady/cockblock-api`. Previews validate migration files only. The guarded production build applies pending migrations and checks runtime privileges before promotion. Verify the applied list and preflight logs. A deployment rollback cannot undo committed SQL. Fix schema issues with a forward migration.
+
+## Local checks
+
+Format changed Go files with gofmt. From the repository root run the following checks.
+
+```sh
+go vet ./...
+go test -race -count=1 -p 1 ./...
+go -C agent vet ./...
+go -C agent test -race -count=1 ./...
+sh -n agent/install.sh
+VERCEL_ENV=preview VERCEL_OUTPUT_FILE="$(mktemp -d)/server" go run -buildvcs=false ./cmd/build
+```
+
+For database changes and affected integration paths use disposable loopback TLS PostgreSQL fixtures per the [verification guide](docs/go-migration.md#verification). SQL tests skip without fixture settings. Run the worker-only suite separately on an empty test database. For agent changes verify builds on all supported targets. After deployment check API and worker health beyond the 90-second heartbeat window.
+
+## Shared workflow
+
+1. Start a short-lived branch from the latest `origin/master`. Preserve local edits. Use a fork if needed. Open a PR into protected `master` for each affected repo. Never push directly to `master`.
+2. Keep the existing stack and component boundaries. Use **down bad** in product copy and docs. Preserve deployed URLs, passkey origins, cookies, configuration keys, agent identifiers and webhook headers. For a shared contract change, link the PRs, keep the old client working and deploy the compatible API first.
+3. Add regression coverage for behavior changes. Run the local checks below. Report what ran, what skipped and any failures. Vercel previews do not run the full suite. Keep live credentials and customer data out of tests, previews, commits and logs.
+4. Before each push, update [README.md](README.md), [HANDOFF.md](HANDOFF.md) and the Unreleased section of [CHANGELOG.md](CHANGELOG.md). Keep setup and the component map accurate. Record verification, rollout status and open work in the handoff. Track product ideas and shipped features in [web IDEAS.md](https://github.com/shady-labs/cockblock/blob/master/IDEAS.md).
+5. Include test evidence and release considerations in the PR. Check the Vercel preview for the current head commit. Merge only when authorized and checks pass. Confirm GitHub removed the merged source branch. Leave unrelated branches alone.
+6. Merging into `master` triggers production on Vercel, including docs-only merges. After release, verify the deployed SHA, affected pilot routes and [health](https://overline-pilot.vercel.app/health). Follow [RELEASING.md](RELEASING.md) for deployment and rollback. A ready preview alone does not confirm production.
