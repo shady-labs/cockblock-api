@@ -12,13 +12,13 @@ import (
 	"time"
 
 	"github.com/shady-labs/cockblock-api/internal/monitorapi"
-	"github.com/shady-labs/cockblock-api/internal/postgresread"
+	"github.com/shady-labs/cockblock-api/internal/postgres"
 )
 
 func run(logger *slog.Logger) error {
 	startup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	store, err := postgresread.Open(startup, os.Getenv("OVERLINE_DATABASE_URL"), os.Getenv("OVERLINE_DATABASE_CA"))
+	store, err := postgres.Open(startup, os.Getenv("OVERLINE_DATABASE_URL"), os.Getenv("OVERLINE_DATABASE_CA"))
 	if err != nil {
 		return err
 	}

@@ -1,4 +1,4 @@
-package postgresread
+package postgres
 
 import (
 	"crypto/tls"

@@ -5,6 +5,7 @@
 
 - Added a Go implementation of the three workspace-key monitor reads, with a scoped read-only PostgreSQL snapshot and verified TLS. The existing Node app still owns deployment, writes, passkeys, admin, agent endpoints, and the worker.
 - The Go race tests, Go vet, Linux agent race tests, and six Node tests passed. The local PostgreSQL contract harness matched 13 requests, including tenant isolation, errors, recent checks, and history cursor behavior.
+- Ported the Go outbox dispatcher and PostgreSQL lease repository. Verified concurrent claims, expired lease recovery, fenced completions, and retry IDs with an injected sender. The Go command starts no scheduler.
 - This branch adds no migrations and leaves Vercel runtime configuration in place. See [the migration notes](docs/go-migration.md) for the event-driven write-side design, compatibility gates, and production cutover.
 
 This is [shady-labs/cockblock-api](https://github.com/shady-labs/cockblock-api), the public backend repository. The [web repository](https://github.com/shady-labs/cockblock) renders the site, dashboard and public status HTML. See the [repository tree](README.md#repository-structure) and [deployment guide](DEPLOY.md).
