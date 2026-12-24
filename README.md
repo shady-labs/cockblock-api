@@ -17,17 +17,52 @@ Visit [health](http://127.0.0.1:4388/health). Run `npm run provision -- create a
 
 For the full stack follow [database setup](DEPLOY.md). Copy `.env.example` to `.env.local`, set the restricted runtime connection, CA and web origin, then run `node --env-file=.env.local start.mjs`. The default browser origin is `http://localhost:3000`. Run the web project separately. The combined local launcher runs the worker. The separate `npm run api` and `npm run worker` commands support API-only installations. Use a single scheduler per installation.
 
-## Source map
+## Repository structure
 
-| Path | Responsibility |
-| --- | --- |
-| `api.mjs` | Public endpoints, installer, heartbeat and workspace dispatch |
-| `src/index.mjs` | Vercel entry and protected scheduler endpoint |
-| `src/modules` | Auth, admin, audit, users, workspaces, servers, monitors, incidents, status and alerts |
-| `src/workers` | Scheduling, monitoring and notification retries |
-| `src/database` | SQLite, PostgreSQL driver, registry and workspace storage |
-| `supabase` | Schema, migrations and pilot bootstrap |
-| `agent` | Linux collector, Docker inventory, private checks and installer inputs |
+```text
+cockblock-api/
+├── src/
+│   ├── index.mjs                    # Vercel API and protected scheduler endpoint
+│   ├── modules/                     # Feature routes and services
+│   │   ├── admin/                   # routes.mjs, service.mjs
+│   │   ├── alerts/                  # routes.mjs
+│   │   ├── audit/                   # writer.mjs
+│   │   ├── auth/                    # routes.mjs, service.mjs
+│   │   ├── incidents/               # routes.mjs
+│   │   ├── infrastructure/          # alerts.mjs, routes.mjs
+│   │   ├── monitors/                # routes.mjs
+│   │   ├── status-pages/            # routes.mjs
+│   │   ├── users/                   # access.mjs
+│   │   └── workspaces/              # routes.mjs
+│   ├── database/
+│   │   ├── runtime.mjs              # Storage selection
+│   │   ├── postgres/                # Driver, queries, registry and public status data
+│   │   └── sqlite/                  # Local storage
+│   ├── workers/                     # Scheduler, monitor checks and notification retries
+│   ├── lib/
+│   │   └── http.mjs                 # HTTP responses and request validation
+│   └── network.mjs                  # Network probes and webhook delivery
+├── agent/                           # Linux agent
+│   ├── main.go                      # Host metrics and reporting
+│   ├── services.go                  # Docker inventory and private checks
+│   ├── install.sh                   # One-line installation
+│   ├── Dockerfile                   # Agent image
+│   └── README.md                    # Setup and troubleshooting
+├── supabase/
+│   ├── migrations/                  # Ordered SQL migrations
+│   ├── baseline.sha256              # Checksums for migrations 001–008
+│   └── pilot.sql                    # Initial pilot setup
+├── api.mjs                          # API routing, installer and heartbeat endpoints
+├── start.mjs                        # Local API and worker launcher
+├── provision.mjs                    # Workspace provisioning and key rotation
+├── scripts/                         # Migration runner and release checks
+├── tests/                           # Account, migration and service tests
+├── .github/
+│   └── workflows/
+│       └── overline.yml             # Branch checks and optional production release
+├── .env.example                     # Local configuration template
+└── HANDOFF.md                       # Project state and next steps
+```
 
 ## API reference
 
