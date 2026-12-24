@@ -1,6 +1,6 @@
 # Overline API
 
-Overline’s API, background worker, Supabase migrations and [Linux, Windows and macOS agent](agent/README.md). The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. The agent lives in `agent/` and uses the same one-time enrollment endpoint on all platforms. In Infrastructure, choose the target OS and run the command on that host. Linux uses Docker. Native Windows and macOS builds come from [GitHub Releases](https://github.com/shady-labs/cockblock-api/releases).
+Overline’s API, background worker, Supabase migrations and [Linux, Windows and macOS agent](agent/README.md). The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. Native builds come from [GitHub Releases](https://github.com/shady-labs/cockblock-api/releases).
 
 ## Go API and worker
 
@@ -66,7 +66,7 @@ cockblock-api/
 │   ├── main.go                      # Linux host metrics
 │   ├── desktop.go                   # Native Windows and macOS metrics
 │   ├── install_desktop.go           # User installation and enrollment
-│   ├── start_windows.go             # Windows Startup shortcut
+│   ├── start_windows.go             # Windows service registration and lifecycle
 │   ├── start_darwin.go              # macOS LaunchAgent
 │   ├── report.go                    # Shared report format and transport
 │   ├── services.go                  # Docker inventory and private checks

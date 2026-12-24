@@ -2,9 +2,11 @@
 
 ## Native agents
 
-The dashboard selects the target OS. Keep the existing Linux /install.sh flow and include report.go in its Docker inputs. Desktop commands verify the four pinned agent-v1.0.0 binaries before exchanging a 15-minute code. See [agent installation and recovery](agent/README.md). Windows installs a Startup shortcut and macOS uses a LaunchAgent. Both are per-user. No database migration or scheduler change is needed.
+The Windows installer registers **Down Bad Agent** with Windows Service Control Manager. It uses automatic startup, Local Service, a service SID with read and execute access to a protected ProgramData folder, and the Application event log. It collects native host metrics and optional private checks. macOS still uses its per-user LaunchAgent, and Linux keeps the Docker `/install.sh` flow. All three use the same one-time enrollment and report endpoints. Go ingestion keeps the OS field and defaults older reports to Linux. See [agent installation and recovery](agent/README.md).
 
-Verified on the feature branch with six Node tests, Go vet and race tests, Linux builds from installer inputs, Windows cross-builds and a real Apple silicon sample with a local receiver. Both PowerShell and zsh command templates passed stubbed download and checksum checks. Windows host metrics and both login startup mechanisms still need testing on user machines. Merge the API first, publish the checksummed desktop release from the merged commit, then merge the frontend with those hashes. Go ingestion keeps the OS field and defaults older reports to Linux.
+Go 1.25.12 tests and vet passed on Windows, including native counter collection and cancellation of in-flight reports on service stop and shutdown. Linux amd64 and both desktop architectures built. The Linux installer passed shell syntax verification. All six Node tests passed in a test copy with LF migration files. The original Windows checkout converts those files to CRLF, which fails the frozen SQL checksum check. The Go race build needs a C compiler, which is missing on this host.
+
+The Windows x64 build enrolled against a loopback receiver, started through Service Control Manager and delivered a valid Windows host metrics report. The Application log recorded start and stop, and uninstall removed the test service, event source and configuration. Follow-up testing covers the credential ACL from a standard account and reports through sign-out and reboot. Both public Windows downloads from [agent-v1.1.0](https://github.com/shady-labs/cockblock-api/releases/tag/agent-v1.1.0) match the web installer's pins. macOS stays pinned to `agent-v1.0.0`.
 
 ## Go API and worker release
 

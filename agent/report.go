@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -31,12 +32,12 @@ func rate(before, after uint64, seconds float64) uint64 {
 	return uint64(float64(after-before) / seconds)
 }
 
-func report(client *http.Client, endpoint, token string, s sample) error {
+func report(ctx context.Context, client *http.Client, endpoint, token string, s sample) error {
 	body, err := json.Marshal(s)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}

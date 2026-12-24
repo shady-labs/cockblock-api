@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -12,6 +13,33 @@ import (
 
 const binaryName = "downbad-agent"
 const labelID = "dev.shadylabs.downbad"
+
+func install(dir string, e enrollment) error {
+	if err := os.MkdirAll(filepath.Dir(dir), 0700); err != nil {
+		return err
+	}
+	if err := os.Mkdir(dir, 0700); err != nil {
+		return fmt.Errorf("cannot create %s. If already installed, use start or uninstall before reinstalling: %w", dir, err)
+	}
+	if err := writeInstall(dir, e); err != nil {
+		return errors.Join(err, os.RemoveAll(dir))
+	}
+	fmt.Println("Installed Down Bad in", dir)
+	return start(dir)
+}
+
+func uninstall(dir string) error {
+	if err := stop(dir); err != nil {
+		return err
+	}
+	if err := removeLocalConfig(dir); err != nil {
+		return err
+	}
+	fmt.Println("Login startup and credentials removed. Remove the application folder after exit:", dir)
+	return nil
+}
+
+func runService(string) error { return errors.New("the service command requires Windows") }
 
 func agentDir() (string, error) {
 	base, err := os.UserConfigDir()
@@ -44,7 +72,11 @@ func start(dir string) error {
 	}
 	cmd := exec.Command("/bin/launchctl", "bootstrap", domain(), file)
 	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	if err := cmd.Run(); err != nil {
+		return err
+	}
+	fmt.Println("Down Bad starts at login. Check Infrastructure for the first report.")
+	return nil
 }
 func stop(dir string) error {
 	file := plistPath(dir)

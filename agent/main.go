@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -158,7 +159,7 @@ func main() {
 			previous = current
 			if err == nil {
 				metrics.Services = collectServices("/overline")
-				err = report(client, origin.JoinPath("v1/agent/report").String(), token, metrics)
+				err = report(context.Background(), client, origin.JoinPath("v1/agent/report").String(), token, metrics)
 			}
 		}
 		if err != nil {
