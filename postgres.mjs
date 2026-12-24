@@ -187,7 +187,7 @@ export function createPostgresStorage(db) {
     }
 
     const page = () => get(
-      'SELECT COALESCE(page_title,name) AS title,page_description AS description,page_enabled AS enabled FROM overline.workspaces WHERE slug=$1'
+      'SELECT COALESCE(page_title,name) AS title,page_description AS description,page_enabled AS enabled,page_theme AS theme FROM overline.workspaces WHERE slug=$1'
     );
 
     async function publicStatus(_name, now = Date.now()) {
@@ -206,7 +206,7 @@ export function createPostgresStorage(db) {
       ];
       const visible = new Set(components.map(item => item.id));
       return {
-        title: settings.title, description: settings.description, updatedAt: new Date(now).toISOString(),
+        title: settings.title, description: settings.description, theme: settings.theme, updatedAt: new Date(now).toISOString(),
         components,
         incidents: (await incidentList(true)).map(({ id, title, impact, state, opened, resolved, updates, component, monitor }) => ({
           id, title, impact, state, opened, resolved, updates,
@@ -314,8 +314,8 @@ export function createPostgresStorage(db) {
         'UPDATE overline.outbox SET attempts=$3,state=$4,due=$5,detail=$6,lease=NULL,lease_until=NULL' +
         ' WHERE workspace=$1 AND id=$2 AND lease=$7', id, attempts, state, due, detail, lease
       ),
-      setPage: values => write('UPDATE overline.workspaces SET page_title=$2,page_description=$3,page_enabled=$4 WHERE slug=$1',
-        values.title, values.description, values.enabled),
+      setPage: values => write('UPDATE overline.workspaces SET page_title=$2,page_description=$3,page_enabled=$4,page_theme=$5 WHERE slug=$1',
+        values.title, values.description, values.enabled, values.theme),
       prune: async (now = Date.now()) => {
         await write('DELETE FROM overline.checks WHERE workspace=$1 AND time<$2', now - 90 * day);
         await write("DELETE FROM overline.outbox WHERE workspace=$1 AND created<$2 AND state<>'queued'", now - 30 * day);

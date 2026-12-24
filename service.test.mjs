@@ -104,7 +104,14 @@ async function exerciseLifecycle(t, storage) {
   });
   await request('/v1/webhooks/' + hook.id + '/test', { method: 'POST', key: alpine, status: 202 });
   await until(() => payloads.find(item => item.event === 'test'));
-  await request('/v1/status-page', { method: 'PATCH', key: alpine, body: { enabled: true } });
+  const updatePage = (body, status = 200) => request('/v1/status-page', { method: 'PATCH', key: alpine, body, status });
+  assert.equal((await updatePage({ enabled: true })).theme, 'light');
+  assert.match(await request('/status/alpine'), /data-theme="light"/);
+  await updatePage({ theme: 'graphite' });
+  await updatePage({ theme: 'invalid' }, 400);
+  assert.equal((await updatePage({ enabled: true })).theme, 'graphite');
+  assert.equal((await request('/v1/status-page', { key: harbor })).theme, 'light');
+  assert.match(await request('/status/alpine'), /data-theme="graphite"/);
 
   const monitorPath = '/v1/monitors/' + monitor.id;
   const setName = name => request(monitorPath, { method: 'PATCH', key: alpine, body: { name } });
@@ -218,6 +225,16 @@ test('PostgreSQL workspace, check, alert, status, and worker lease lifecycle', a
   await db.exec(migration);
   await db.exec(readFileSync(new URL('./supabase/migrations/002_self_service.sql', import.meta.url), 'utf8'));
   await db.exec(readFileSync(new URL('./supabase/migrations/003_status_page_components.sql', import.meta.url), 'utf8'));
+  const themeMigration = readFileSync(new URL('./supabase/migrations/004_status_page_theme.sql', import.meta.url), 'utf8');
+  await db.exec(`INSERT INTO overline.workspaces (slug,token_hash,name,created,page_enabled)
+    VALUES ('legacy','legacy','Legacy',0,true)`);
+  await db.exec(themeMigration);
+  const legacyTheme = async () => (await db.query("SELECT page_theme FROM overline.workspaces WHERE slug='legacy'")).rows[0].page_theme;
+  assert.equal(await legacyTheme(), 'graphite');
+  await db.exec("UPDATE overline.workspaces SET page_theme='light' WHERE slug='legacy'");
+  await db.exec(themeMigration);
+  assert.equal(await legacyTheme(), 'light');
+  await db.exec("DELETE FROM overline.workspaces WHERE slug='legacy'");
   const wrap = client => ({
     async query(sql, parameters) {
       const result = await client.query(sql, parameters);

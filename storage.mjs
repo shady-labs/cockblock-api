@@ -187,6 +187,8 @@ function openWorkspace(slug) {
     }));
   }
 
+  const pageTheme = () => getSetting('theme', getSetting('enabled', '0') === '1' ? 'graphite' : 'light');
+
   function publicStatus(name, now = Date.now()) {
     if (getSetting('enabled', '0') !== '1') return null;
     const components = db.all('SELECT id,name,state,paused FROM monitors WHERE published=1 ORDER BY created,id').map(item => {
@@ -199,7 +201,7 @@ function openWorkspace(slug) {
     components.push(...listComponents().map(item => ({ ...item, uptime: null, source: 'manual' })));
     const visible = new Set(components.map(item => item.id));
     return {
-      title: getSetting('title', name), description: getSetting('description', ''), updatedAt: new Date(now).toISOString(),
+      title: getSetting('title', name), description: getSetting('description', ''), theme: pageTheme(), updatedAt: new Date(now).toISOString(),
       components, incidents: incidentList(true).map(({ id, title, impact, state, opened, resolved, updates, component, monitor }) => ({
         id, title, impact, state, opened, resolved, updates,
         ...(visible.has(component ?? monitor) ? { componentId: component ?? monitor } : {})
@@ -296,7 +298,7 @@ function openWorkspace(slug) {
     finishDelivery(id, attempts, state, due, detail) {
       db.run('UPDATE outbox SET attempts=?,state=?,due=?,detail=? WHERE id=?', attempts, state, due, detail, id);
     },
-    page: name => ({ title: getSetting('title', name), description: getSetting('description', ''), enabled: getSetting('enabled', '0') === '1' }),
+    page: name => ({ title: getSetting('title', name), description: getSetting('description', ''), theme: pageTheme(), enabled: getSetting('enabled', '0') === '1' }),
     setPage(page) {
       db.transaction(() => {
         for (const [key, value] of Object.entries(page)) {

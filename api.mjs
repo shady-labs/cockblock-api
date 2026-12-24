@@ -311,6 +311,7 @@ export function createRequestHandler(storage = sqliteStorage(), { accountWorkspa
       const next = {
         title: text(body.title ?? prior.title, 'title', 80),
         description: text(body.description ?? prior.description, 'description', 240, true),
+        theme: body.theme === undefined ? prior.theme : choice(body.theme, 'theme', ['light', 'graphite']),
         enabled: Boolean(bit(body.enabled ?? prior.enabled, 'enabled'))
       };
       await db.setPage(next);
