@@ -1,6 +1,9 @@
 data/
 .env
 .env.*
+overline.env
+agent/
+supabase/.temp/
 node_modules/
 .vercel/
 .git/

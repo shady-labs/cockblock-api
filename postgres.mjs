@@ -62,6 +62,22 @@ export function createPostgresStorage(db) {
     authorize: key => one(db, 'SELECT slug,name,self_serve AS "selfServe" FROM overline.workspaces WHERE token_hash=$1', hash(key)),
     workspace: findWorkspace,
     workspaces: () => rows(db, 'SELECT slug,name FROM overline.workspaces ORDER BY slug'),
+    servers: slug => rows(db, 'SELECT id,name,history FROM overline.servers WHERE workspace=$1 ORDER BY created,id', slug),
+    addServer: (slug, id, name, key) => db.transaction(async client => {
+      await one(client, 'SELECT slug FROM overline.workspaces WHERE slug=$1 FOR UPDATE', slug);
+      const result = await one(client, 'SELECT count(*)::integer AS total FROM overline.servers WHERE workspace=$1', slug);
+      if (result.total >= 20) return false;
+      await client.query('INSERT INTO overline.servers(workspace,id,name,token_hash,created) VALUES ($1,$2,$3,$4,$5)',
+        [slug, id, name, hash(key), Date.now()]);
+      return true;
+    }),
+    removeServer: (slug, id) => changed(db, 'DELETE FROM overline.servers WHERE workspace=$1 AND id=$2', slug, id),
+    report: (key, append) => db.transaction(async client => {
+      const row = await one(client, 'SELECT history FROM overline.servers WHERE token_hash=$1 FOR UPDATE', hash(key));
+      if (!row) return false;
+      await client.query('UPDATE overline.servers SET history=$2 WHERE token_hash=$1', [hash(key), JSON.stringify(append(row.history))]);
+      return true;
+    }),
     workerLastSeen: async () => (await one(db, "SELECT value FROM overline.runtime WHERE key='worker'"))?.value ?? null,
     workerSeen: now => db.query(
       "INSERT INTO overline.runtime (key,value) VALUES ('worker',$1) ON CONFLICT (key) DO UPDATE SET value=GREATEST(overline.runtime.value,EXCLUDED.value)",

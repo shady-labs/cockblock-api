@@ -94,6 +94,31 @@ function processUpdate(body) {
   return { state: choice(body.state, 'state', states), message: text(body.message, 'message', 1500) };
 }
 
+function serverSample(body) {
+  const sample = {
+    kernel: text(body.kernel, 'kernel', 120),
+    arch: text(body.arch, 'arch', 32),
+    cores: integer(body.cores, 'cores', 1, 65536),
+    uptime: integer(body.uptime, 'uptime', 0, Number.MAX_SAFE_INTEGER),
+    cpu: integer(body.cpu, 'cpu', 0, 100)
+  };
+  for (const key of ['memory', 'disk']) {
+    sample[key] = integer(body[key], key, 1, Number.MAX_SAFE_INTEGER);
+    const used = key + 'Used';
+    sample[used] = integer(body[used], used, 0, sample[key]);
+  }
+  for (const key of ['rx', 'tx']) sample[key] = integer(body[key], key, 0, Number.MAX_SAFE_INTEGER);
+  return sample;
+}
+
+export function serverState(history, now) {
+  const last = history.at(-1);
+  if (!last) return 'pending';
+  if (now - last.time > 90_000) return 'offline';
+  if (last.cpu >= 90 || last.memoryUsed / last.memory >= .9 || last.diskUsed / last.disk >= .9) return 'warning';
+  return 'online';
+}
+
 async function json(req) {
   if (req.headers['content-type']?.split(';')[0] !== 'application/json') {
     throw new ApiError(415, 'Send an application/json body.');
@@ -164,11 +189,42 @@ export function createRequestHandler(storage = sqliteStorage(), { accountWorkspa
       return send(res, 204);
     }
 
+    if (!accountWorkspace && path === '/v1/agent/report' && method === 'POST') {
+      const key = /^Bearer (ova_[A-Za-z0-9_-]{43})$/.exec(req.headers.authorization ?? '')?.[1];
+      if (!key) throw new ApiError(401, 'Invalid agent token.');
+      const sample = serverSample(await json(req));
+      const accepted = await registry.report(key, history => {
+        const now = Date.now();
+        if (history.length && now - history.at(-1).time < 15_000) throw new ApiError(429, 'Report too frequent.');
+        return [...history.slice(-59), { ...sample, time: now }];
+      });
+      if (!accepted) throw new ApiError(401, 'Invalid agent token.');
+      return send(res, 204);
+    }
+
     if (!path.startsWith('/v1/')) throw missing();
     const token = /^Bearer (ovl_[a-zA-Z0-9_-]{43})$/i.exec(req.headers.authorization ?? '')?.[1];
     const tenant = accountWorkspace ? await accountWorkspace(req) : token && await registry.authorize(token);
     if (!tenant) throw new ApiError(401, accountWorkspace ? 'Sign in to continue.' : 'A valid workspace API key is required.');
     const db = workspace(tenant.slug);
+
+    if (path === '/v1/servers' && method === 'GET') {
+      const servers = await registry.servers(tenant.slug);
+      const now = Date.now();
+      return send(res, 200, { items: servers.map(server => ({ ...server, state: serverState(server.history, now) })) });
+    }
+    if (path === '/v1/servers' && method === 'POST') {
+      const name = text((await json(req)).name, 'name', 64);
+      const id = randomUUID();
+      const key = 'ova_' + randomBytes(32).toString('base64url');
+      if (!await registry.addServer(tenant.slug, id, name, key)) throw new ApiError(409, 'This workspace has reached 20 servers.');
+      return send(res, 201, { id, name, token: key });
+    }
+    match = /^\/v1\/servers\/([a-f0-9-]+)$/.exec(path);
+    if (match && method === 'DELETE') {
+      if (!await registry.removeServer(tenant.slug, match[1])) throw missing();
+      return send(res, 204);
+    }
 
     if (path === '/v1/workspace' && method === 'GET') return send(res, 200, tenant);
     if (path === '/v1/monitors' && method === 'GET') {

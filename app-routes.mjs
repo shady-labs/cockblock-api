@@ -11,11 +11,37 @@ import {
 import { createRequestHandler } from './api.mjs';
 
 const assets = {
+  docs: helpPage('Documentation', readFileSync(new URL('./app/docs.html', import.meta.url), 'utf8')),
+  changelog: helpPage('Changelog', readFileSync(new URL('./app/changelog.html', import.meta.url), 'utf8')),
   html: readFileSync(new URL('./app/index.html', import.meta.url), 'utf8'),
   css: readFileSync(new URL('./app/app.css', import.meta.url), 'utf8'),
+  appearance: readFileSync(new URL('./app/appearance.js', import.meta.url), 'utf8'),
   trace: readFileSync(new URL('./app/trace.mjs', import.meta.url), 'utf8'),
   js: readFileSync(new URL('./app/app.mjs', import.meta.url), 'utf8')
 };
+
+function helpPage(title, content) {
+  return `<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${title} · Overline</title>
+  <link rel="icon" href="/overline.svg">
+  <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/app/app.css">
+  <script src="/app/appearance.js" defer></script>
+</head>
+<body class="guide">
+  <header>
+    <a href="/app" class="brand"><span class="brand-mark" aria-hidden="true"></span>Overline</a>
+    <nav><a href="/docs">Documentation</a><a href="/changelog">Changelog</a></nav>
+    <a href="/app" class="button primary">Open app ↗</a>
+  </header>
+  <main><h1 class="page-heading">${title}</h1>${content}</main>
+</body>
+</html>`;
+}
 
 function fail(status, message) {
   return Object.assign(new Error(message), { status });
@@ -109,6 +135,8 @@ export function installDashboard(app, storage, configuredOrigin = process.env.OV
     res.json(options);
   }
 
+  app.get('/docs', privateHeaders, (_req, res) => res.type('html').send(assets.docs));
+  app.get('/changelog', privateHeaders, (_req, res) => res.type('html').send(assets.changelog));
   app.use('/app', privateHeaders);
   app.get('/app', (req, res) => {
     if (secure && req.get('host') !== origin.host) {
@@ -118,6 +146,7 @@ export function installDashboard(app, storage, configuredOrigin = process.env.OV
     res.type('html').send(assets.html);
   });
   app.get('/app/app.css', (_req, res) => res.type('css').send(assets.css));
+  app.get('/app/appearance.js', (_req, res) => res.type('js').send(assets.appearance));
   app.get('/app/trace.mjs', (_req, res) => res.type('js').send(assets.trace));
   app.get('/app/app.mjs', (_req, res) => res.type('js').send(assets.js));
 

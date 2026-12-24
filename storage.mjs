@@ -38,6 +38,11 @@ export function catalog() {
     'CREATE TABLE IF NOT EXISTS workspaces (',
     '  slug TEXT PRIMARY KEY, token_hash TEXT UNIQUE NOT NULL, name TEXT NOT NULL, created INTEGER NOT NULL',
     ');',
+    'CREATE TABLE IF NOT EXISTS servers (',
+    '  workspace TEXT NOT NULL REFERENCES workspaces(slug) ON DELETE CASCADE, id TEXT NOT NULL,',
+    "  name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created INTEGER NOT NULL, history TEXT NOT NULL DEFAULT '[]',",
+    '  PRIMARY KEY (workspace,id)',
+    ');',
     'CREATE TABLE IF NOT EXISTS heartbeats (',
     '  token_hash TEXT PRIMARY KEY, workspace TEXT NOT NULL REFERENCES workspaces(slug), monitor TEXT NOT NULL',
     ');',
@@ -59,6 +64,25 @@ export function catalog() {
     workspaces: () => db.all('SELECT slug,name FROM workspaces ORDER BY slug'),
     workerLastSeen: () => db.get("SELECT value FROM runtime WHERE key='worker'")?.value ?? null,
     workerSeen: time => db.run("INSERT OR REPLACE INTO runtime VALUES ('worker',?)", time),
+    servers: slug => db.all('SELECT id,name,history FROM servers WHERE workspace=? ORDER BY created,id', slug)
+      .map(row => ({ ...row, history: JSON.parse(row.history) })),
+    addServer(slug, id, name, token) {
+      return db.transaction(() => {
+        if (db.get('SELECT count(*) AS total FROM servers WHERE workspace=?', slug).total >= 20) return false;
+        db.run('INSERT INTO servers(workspace,id,name,token_hash,created) VALUES (?,?,?,?,?)', slug, id, name, keyHash(token), Date.now());
+        return true;
+      });
+    },
+    removeServer: (slug, id) => db.run('DELETE FROM servers WHERE workspace=? AND id=?', slug, id).changes > 0,
+    report(token, append) {
+      return db.transaction(() => {
+        const row = db.get('SELECT history FROM servers WHERE token_hash=?', keyHash(token));
+        if (!row) return false;
+        const history = append(JSON.parse(row.history));
+        db.run('UPDATE servers SET history=? WHERE token_hash=?', JSON.stringify(history), keyHash(token));
+        return true;
+      });
+    },
     heartbeat: token => db.get('SELECT workspace,monitor FROM heartbeats WHERE token_hash=?', keyHash(token)),
     addHeartbeat: (slug, id, token) => db.run('INSERT INTO heartbeats VALUES (?,?,?)', keyHash(token), slug, id),
     deleteHeartbeat: (slug, id) => db.run('DELETE FROM heartbeats WHERE workspace=? AND monitor=?', slug, id)

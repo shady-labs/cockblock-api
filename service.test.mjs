@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { once } from 'node:events';
 
 process.env.OVERLINE_DATA = mkdtempSync(join(tmpdir(), 'overline-test-'));
-const { createApi } = await import('./api.mjs');
+const { createApi, serverState } = await import('./api.mjs');
 const { createWorker } = await import('./worker.mjs');
 const { sqliteStorage } = await import('./runtime-storage.mjs');
 const { createPostgresStorage } = await import('./postgres.mjs');
@@ -75,6 +75,31 @@ async function exerciseLifecycle(t, storage) {
 
   await request('/v1/monitors', { status: 401 });
   await request('/status/alpine', { status: 404 });
+
+  const serverPath = '/v1/servers';
+  const register = await request(serverPath, { method: 'POST', key: alpine, body: { name: 'Web' }, status: 201 });
+  const servers = async () => (await request(serverPath, { key: alpine })).items;
+  assert.equal((await servers())[0].state, 'pending');
+  const metrics = { cpu: 40, memory: 200, memoryUsed: 100, disk: 1000, diskUsed: 200,
+    kernel: '6.8', arch: 'amd64', cores: 4, uptime: 400, rx: 120, tx: 80 };
+  const report = (body, status, key = register.token) => request('/v1/agent/report', { method: 'POST', key, body, status });
+  await report(metrics, 401, alpine);
+  await report({ ...metrics, diskUsed: 2000 }, 400);
+  await report(metrics, 204);
+  await report(metrics, 429);
+  const [host] = await servers();
+  assert.equal(host.state, 'online');
+  assert.equal(host.history.length, 1);
+  assert.equal(host.history[0].cpu, 40);
+  assert.equal(serverState(host.history, host.history[0].time + 90_001), 'offline');
+  assert.equal(serverState([{...host.history[0], cpu: 90}], Date.now()), 'warning');
+  assert.ok(!JSON.stringify(host).includes(register.token));
+  assert.deepEqual((await request(serverPath, { key: harbor })).items, []);
+  await request(serverPath, { key: register.token, status: 401 });
+  await request(serverPath + '/' + register.id, { method: 'DELETE', key: harbor, status: 404 });
+  await request(serverPath + '/' + register.id, { method: 'DELETE', key: alpine, status: 204 });
+  await report(metrics, 401);
+  assert.deepEqual(await servers(), []);
 
   const monitor = await request('/v1/monitors', {
     method: 'POST', key: alpine, status: 201,
@@ -239,6 +264,7 @@ test('PostgreSQL workspace, check, alert, status, and worker lease lifecycle', a
   await db.exec(themeMigration);
   assert.equal(await legacyTheme(), 'light');
   await db.exec("DELETE FROM overline.workspaces WHERE slug='legacy'");
+  await db.exec(readFileSync(new URL('./supabase/migrations/005_infrastructure.sql', import.meta.url), 'utf8'));
   const wrap = client => ({
     async query(sql, parameters) {
       const result = await client.query(sql, parameters);
