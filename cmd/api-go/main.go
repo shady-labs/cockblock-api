@@ -13,6 +13,7 @@ import (
 
 	"github.com/shady-labs/cockblock-api/internal/monitorapi"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
+	"github.com/shady-labs/cockblock-api/internal/publicapi"
 )
 
 func run(logger *slog.Logger) error {
@@ -32,9 +33,14 @@ func run(logger *slog.Logger) error {
 	if host == "" {
 		host = "127.0.0.1"
 	}
+	monitors := monitorapi.New(store, logger)
+	dashboard, err := monitors.WithDashboard(store, os.Getenv("OVERLINE_APP_ORIGIN"))
+	if err != nil {
+		return err
+	}
 	server := &http.Server{
 		Addr:              net.JoinHostPort(host, port),
-		Handler:           monitorapi.New(store, logger),
+		Handler:           publicapi.New(store, logger, os.Getenv("OVERLINE_TICK_SECRET") != "", dashboard),
 		ReadHeaderTimeout: 5 * time.Second,
 		WriteTimeout:      10 * time.Second,
 		IdleTimeout:       30 * time.Second,
@@ -44,7 +50,7 @@ func run(logger *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	logger.Info("Go monitor API listening", "address", listener.Addr().String())
+	logger.Info("Go API comparison server listening", "address", listener.Addr().String())
 	stopping, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	done := make(chan error, 1)

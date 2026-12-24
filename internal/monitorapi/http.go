@@ -1,7 +1,6 @@
 package monitorapi
 
 import (
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"math"
@@ -12,6 +11,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/shady-labs/cockblock-api/internal/apihttp"
 )
 
 var (
@@ -35,17 +36,22 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	match := monitorPath.FindStringSubmatch(path)
 	list := path == "/v1/monitors"
 	if r.Method != http.MethodGet || (!list && match == nil) {
-		writeJSON(w, http.StatusNotFound, errorBody{"Resource not found."})
+		apihttp.JSON(w, http.StatusNotFound, errorBody{"Resource not found."})
 		return
 	}
 	key := workspaceBearer.FindStringSubmatch(r.Header.Get("Authorization"))
 	if key == nil {
-		unauthorized(w)
+		unauthorized(w, false)
 		return
 	}
+	h.read(w, r, list, match, func(read func(WorkspaceReader) error) error {
+		return h.store.ReadWorkspace(r.Context(), key[1], read)
+	}, false)
+}
 
+func (h *Handler) read(w http.ResponseWriter, r *http.Request, list bool, match []string, workspace func(func(WorkspaceReader) error) error, dashboard bool) {
 	var result any
-	err := h.store.ReadWorkspace(r.Context(), key[1], func(reader WorkspaceReader) error {
+	err := workspace(func(reader WorkspaceReader) error {
 		query := r.URL.RawQuery
 		if list {
 			limit, err := integer(query, "recentChecks", 0, 1, 30)
@@ -86,16 +92,16 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var invalid *invalidInteger
 	switch {
 	case err == nil:
-		writeJSON(w, http.StatusOK, result)
+		apihttp.JSON(w, http.StatusOK, result)
 	case errors.Is(err, ErrUnauthorized):
-		unauthorized(w)
+		unauthorized(w, dashboard)
 	case errors.Is(err, ErrNotFound):
-		writeJSON(w, http.StatusNotFound, errorBody{"Resource not found."})
+		apihttp.JSON(w, http.StatusNotFound, errorBody{"Resource not found."})
 	case errors.As(err, &invalid):
-		writeJSON(w, http.StatusBadRequest, errorBody{invalid.Error()})
+		apihttp.JSON(w, http.StatusBadRequest, errorBody{invalid.Error()})
 	default:
 		h.logger.Error("monitor read failed", "path_kind", routeKind(list, match))
-		writeJSON(w, http.StatusInternalServerError, errorBody{"Unexpected service error."})
+		apihttp.JSON(w, http.StatusInternalServerError, errorBody{"Unexpected service error."})
 	}
 }
 
@@ -163,17 +169,11 @@ func parseNumber(value string) (float64, error) {
 	return strconv.ParseFloat(value, 64)
 }
 
-func unauthorized(w http.ResponseWriter) {
+func unauthorized(w http.ResponseWriter, dashboard bool) {
 	w.Header().Set("WWW-Authenticate", `Bearer realm="overline"`)
-	writeJSON(w, http.StatusUnauthorized, errorBody{"A valid workspace API key is required."})
-}
-
-func writeJSON(w http.ResponseWriter, status int, body any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("X-Content-Type-Options", "nosniff")
-	w.Header().Set("Referrer-Policy", "no-referrer")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	message := "A valid workspace API key is required."
+	if dashboard {
+		message = "Sign in to continue."
+	}
+	apihttp.JSON(w, http.StatusUnauthorized, errorBody{message})
 }

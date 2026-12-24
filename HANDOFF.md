@@ -1,12 +1,32 @@
 # Overline API handoff
 
-## Go migration branch
+## Lakshay · Go takeover
 
-- Added a Go implementation of the three workspace-key monitor reads, with a scoped read-only PostgreSQL snapshot and verified TLS. The existing Node app still owns deployment, writes, passkeys, admin, agent endpoints, and the worker.
-- The Go race tests, Go vet, Linux agent race tests, and six Node tests passed. The local PostgreSQL contract harness matched 13 requests, including tenant isolation, errors, recent checks, and history cursor behavior.
-- Ported the Go outbox dispatcher and PostgreSQL lease repository. Verified concurrent claims, expired lease recovery, fenced completions, and retry IDs with an injected sender. The Go command starts no scheduler.
-- Next in Go are health and public status reads, followed by session-scoped workspace routes. The [compatibility map](docs/go-migration.md#migration-order-with-stable-consumers) records the contracts for the frontend, agent, and scheduler.
-- This branch adds no migrations and leaves Vercel runtime configuration in place. See [the migration notes](docs/go-migration.md) for the event-driven write-side design, compatibility gates, and production cutover.
+Continue on `go-api-migration`. Production still runs the Node API and worker. The Go process is a PostgreSQL-backed comparison server on loopback port 4390. Use a disposable database because the Go heartbeat route updates monitor rows.
+
+**Implemented in Go**
+
+| Surface | Coverage |
+| --- | --- |
+| Service and readiness | `GET /` and `GET /health`, including the 30-second local and 90-second scheduled worker windows. |
+| Public status | `GET /status/:slug` and `GET /status/:slug/data`, including published visibility, incident ordering, and full versus compact uptime history. |
+| Monitor reads | List, detail, and check history via both `/v1/monitors` bearer keys and `/app/api/monitors` session cookies. |
+| Browser identity | `GET /app/auth/session` reads the existing session, account, and workspace records. Issuing, signing out, and switching sessions still belong to Node. |
+| Heartbeats | `POST /heartbeat/:token` checks the existing token digest, rejects paused monitors, updates heartbeat and due time, and clears obsolete check leases atomically. |
+| Webhook outbox | Go claims, retries, and fences completion against PostgreSQL leases. Tests inject a sender. The Go HTTP binary starts no scheduler or webhook sender. |
+
+**Take these next, in order**
+
+1. **Monitor and workspace writes.** Port input validation and response mapping from `src/modules/monitors/routes.mjs`, tenant checks from `src/database/postgres/index.mjs`, and workspace selection and linking from `src/modules/workspaces/routes.mjs`. Keep quota locks, generated heartbeat capabilities, pause and public visibility settings, check-now cooldowns, and audit rules. Extend the same fixtures to check the resulting rows and errors through bearer and browser-session routes.
+2. **Incidents, status settings, and alert writes.** Port `src/modules/{incidents,status-pages,alerts}/routes.mjs`. Preserve public incident visibility, component references, subscription rules, delivery history, test delivery behavior, and error messages. Keep changes that update multiple rows in one transaction.
+3. **Monitoring worker and transport.** Port `src/workers/{worker,monitoring,notifications}.mjs`, the authoritative check-result transaction, and `src/network.mjs`. Start with injected probes and senders. Match address and redirect validation, lease fencing, incident transitions, webhook payloads, retry windows, worker heartbeat, and the protected `/internal/tick` contract. Keep the Node scheduler running until the Go scheduler is ready for an isolated rehearsal.
+4. **Agent enrollment, reporting, and installer.** Port the installer response and claim/report handling in `api.mjs` and server storage in `src/database/postgres/registry.mjs`. Run the current agent against the Go API with disposable enrollment and existing-token fixtures. The agent itself is already Go.
+5. **Passkey ceremonies and admin.** Port `src/modules/auth/{routes,service}.mjs`, admin routes and services, and audit writes. Test existing and freshly enrolled credentials, cookie behavior, session revocation, workspace switching, suspension, owner-only actions, and expiring audited visits on the same browser origin.
+6. **Production build and cutover.** Preserve the production migration guard in `scripts/vercel-migrate.mjs` and advisory-lock ledger in `scripts/migrate.mjs`. Decide whether the guarded migration runner stays Node tooling or gets its own verified Go port. Then deploy an isolated Go candidate, run the same-origin and scheduler smoke suite, and switch the existing Vercel alias with the prior Node deployment available for rollback. Keep one production scheduler and the existing Supabase schema, cron URL, runtime role, and browser origin.
+
+**Verified locally:** 35 contract cases and heartbeat database effects matched Node on disposable PostgreSQL in both local HTTP-cookie and HTTPS-cookie configuration. Go vet, Go race tests including live outbox fixtures, a CGO-disabled Go build, and all six existing Node tests passed. The earlier Go agent race tests also passed. Production Vercel and Supabase configuration, the frontend repo, and the Linux agent are unchanged by this branch.
+
+See [the Go migration guide](docs/go-migration.md) for entry points, local verification, database invariants, and cutover gates. See [the changelog](CHANGELOG.md) for the branch history.
 
 This is [shady-labs/cockblock-api](https://github.com/shady-labs/cockblock-api), the public backend repository. The [web repository](https://github.com/shady-labs/cockblock) renders the site, dashboard and public status HTML. See the [repository tree](README.md#repository-structure) and [deployment guide](DEPLOY.md).
 
