@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/shady-labs/cockblock-api/internal/monitorapi"
 )
@@ -100,4 +101,14 @@ func (r reader) History(_ context.Context, id string, limit int, before int64) (
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+// ScopedMonitorReads is used only after dashboard or bearer authentication.
+// The workspace is supplied by the credential resolver, never by request data.
+func ScopedMonitorReads(pool *pgxpool.Pool, workspace string) func(context.Context, func(monitorapi.WorkspaceReader) error) error {
+	return func(ctx context.Context, read func(monitorapi.WorkspaceReader) error) error {
+		return (&Store{pool: pool}).snapshot(ctx, func(ctx context.Context, tx pgx.Tx) error {
+			return read(reader{ctx: ctx, tx: tx, workspace: workspace})
+		})
+	}
 }

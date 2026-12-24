@@ -1,6 +1,6 @@
-
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "express",
-  "regions": ["iad1"]
+  "framework": "go",
+  "regions": ["iad1"],
+  "buildCommand": "npm ci --omit=dev --ignore-scripts --no-audit --no-fund && node scripts/build-go.mjs"
 }

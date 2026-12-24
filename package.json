@@ -1,11 +1,12 @@
-
 {
   "name": "cockblock-api",
   "version": "0.1.0",
   "license": "MIT",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "build": "node scripts/vercel-migrate.mjs",
     "start": "node start.mjs",
@@ -20,6 +21,7 @@
     "pg": "^8.16.3"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.6.4"
+    "@electric-sql/pglite": "0.6.4",
+    "playwright-core": "1.66.1"
   }
 }

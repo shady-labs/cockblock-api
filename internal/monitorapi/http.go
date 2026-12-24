@@ -1,6 +1,7 @@
 package monitorapi
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"math"
@@ -176,4 +177,20 @@ func unauthorized(w http.ResponseWriter, dashboard bool) {
 		message = "Sign in to continue."
 	}
 	apihttp.JSON(w, http.StatusUnauthorized, errorBody{message})
+}
+
+// ServeScopedRead reuses the deployed pagination, cursor and response contract
+// for monitor reads from an already authorized workspace.
+func ServeScopedRead(w http.ResponseWriter, r *http.Request, scope func(context.Context, func(WorkspaceReader) error) error) {
+	path := r.URL.EscapedPath()
+	match := monitorPath.FindStringSubmatch(path)
+	list := path == "/v1/monitors"
+	if r.Method != http.MethodGet || (!list && match == nil) {
+		apihttp.JSON(w, http.StatusNotFound, errorBody{"Resource not found."})
+		return
+	}
+	h := &Handler{logger: slog.Default(), now: time.Now}
+	h.read(w, r, list, match, func(read func(WorkspaceReader) error) error {
+		return scope(r.Context(), read)
+	}, false)
 }
