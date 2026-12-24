@@ -36,7 +36,7 @@ func run(logger *slog.Logger) error {
 		// Isolated Git previews can verify routing and packaging without any database.
 		api = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/" && r.Method == "GET" {
-				apihttp.JSON(w, 200, map[string]string{"service": "Overline", "api": "/v1", "health": "/health"})
+				apihttp.JSON(w, 200, map[string]string{"service": "down bad", "api": "/v1", "health": "/health"})
 				return
 			}
 			failure(w, 503, "Preview database is not configured.")

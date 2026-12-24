@@ -1,4 +1,4 @@
-# Down Bad agent
+# down bad agent
 
 Choose **Infrastructure → Add server** on the dashboard. Select the operating system of the machine being monitored, even if you use a different machine to open the dashboard. The command includes a private, one-use code valid for 15 minutes. Never share it or post it in a ticket.
 
@@ -6,7 +6,7 @@ Choose **Infrastructure → Add server** on the dashboard. Select the operating 
 
 For `agent-v1.1.0` and newer, run the Windows install command in PowerShell 5.1 or later opened as **Administrator** on x64 or ARM64. The command downloads the unsigned release executable and verifies its SHA-256 digest. Review your device policy before installing it.
 
-The installer registers **Down Bad Agent** (`DownBadAgent`) in Windows Services and starts it. It runs under Windows’ built-in **Local Service** account and starts automatically at boot. It continues when you sign out and runs without a console window. The machine must be awake and online to report. Open `services.msc` to see its state, startup type and account. In Event Viewer, open **Windows Logs → Application** and filter for source `DownBadAgent` to see start, stop and reporting errors.
+The installer registers **down bad Agent** (`DownBadAgent`) in Windows Services and starts it. It runs under Windows’ built-in **Local Service** account and starts automatically at boot. It continues when you sign out and runs without a console window. The machine must be awake and online to report. Open `services.msc` to see its state, startup type and account. In Event Viewer, open **Windows Logs → Application** and filter for source `DownBadAgent` to see start, stop and reporting errors.
 
 The service sends CPU, memory, disk usage for the agent’s volume, aggregate network counters, OS and kernel version, CPU architecture and core count, and uptime to the dashboard over outbound HTTPS about every 30 seconds. Optional private checks also send check labels, protocol, results, latency and HTTP status. The targets stay in the local `checks` file and install command. The agent opens no inbound ports. A Windows install needs PowerShell and uses native counters. Docker discovery is available on Linux and macOS.
 
@@ -64,7 +64,7 @@ Use only services you administer. The installer command contains reversible base
 
 ## Manual installation from source
 
-For manual setup, use the workspace API to POST a name to `/v1/servers` without the install flag. Save the returned token as `OVERLINE_TOKEN` and the dashboard origin as `OVERLINE_URL` on that Linux host in a private file called `overline.env`. Set permissions to 600. Each token can send reports for one server. To revoke it and erase the history, remove the server in Overline. Register again if you lose the token.
+For manual setup, use the workspace API to POST a name to `/v1/servers` without the install flag. Save the returned token as `OVERLINE_TOKEN` and the dashboard origin as `OVERLINE_URL` on that Linux host in a private file called `overline.env`. Set permissions to 600. Each token can send reports for one server. To revoke it and erase the history, remove the server in down bad. Register again if you lose the token.
 
 Set `OVERLINE_URL` to the reachable HTTPS origin of your deployment. HTTP is supported on loopback for local testing only. The URL copied from a localhost dashboard points to the machine running the agent. The agent opens outbound connections and requires no inbound port.
 
@@ -89,6 +89,6 @@ With Go 1.25 or newer, run `go -C agent build -o overline-agent .`. Run the bina
 
 ## Reading the dashboard
 
-The first sample takes about one second. Subsequent reports arrive every 30 seconds. Overline keeps the latest 60 reports per server, up to 20 servers per workspace. The dashboard refreshes every 20 seconds while visible. Waiting means the first report is pending. Offline means more than 90 seconds have passed since the last report, including when the agent loses connectivity. High usage means CPU, RAM or disk usage has reached 90% in the latest report. Infrastructure alerts are opt-in. In Alerts, choose All servers to send webhook updates when problems change and an all-clear on recovery.
+The first sample takes about one second. Subsequent reports arrive every 30 seconds. down bad keeps the latest 60 reports per server, up to 20 servers per workspace. The dashboard refreshes every 20 seconds while visible. Waiting means the first report is pending. Offline means more than 90 seconds have passed since the last report, including when the agent loses connectivity. High usage means CPU, RAM or disk usage has reached 90% in the latest report. Infrastructure alerts are opt-in. In Alerts, choose All servers to send webhook updates when problems change and an all-clear on recovery.
 
 CPU excludes idle and I/O wait. RAM uses total minus available memory. Disk uses filesystem capacity minus free blocks. Network shows combined receive and transmit bytes per second across non-loopback interfaces. Virtual bridges can count the same traffic on multiple interfaces. The network chart scales to the largest sample in the displayed history.

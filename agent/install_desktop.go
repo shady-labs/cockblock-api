@@ -119,7 +119,7 @@ func loadConfig(dir string) (config, error) {
 	data, err := os.ReadFile(filepath.Join(dir, "agent.json"))
 	var c config
 	if err != nil || json.Unmarshal(data, &c) != nil || !validOrigin(c.Origin) || !regexp.MustCompile("^ova_[A-Za-z0-9_-]{43}$").MatchString(c.Token) {
-		return config{}, errors.New("missing or invalid Down Bad configuration")
+		return config{}, errors.New("missing or invalid down bad configuration")
 	}
 	return c, nil
 }
@@ -153,7 +153,7 @@ func main() {
 		var c config
 		c, err = loadConfig(dir)
 		if err == nil {
-			log.Print("Down Bad agent running. Reports every 30 seconds.")
+			log.Print("down bad agent running. Reports every 30 seconds.")
 			run(context.Background(), dir, c, func(err error) { log.Print(err) })
 		}
 	case "service":

@@ -74,7 +74,7 @@ func (h *handler) changeWorkspace(ctx context.Context, token string, data []byte
 		slug = input.Slug
 		if link {
 			if !workspaceKey.MatchString(input.Key) {
-				return fail(400, "Enter a valid Overline workspace API key.")
+				return fail(400, "Enter a valid down bad workspace API key.")
 			}
 			err = tx.QueryRow(ctx, `SELECT slug FROM overline.workspaces WHERE token_hash=$1 FOR UPDATE`, digest(input.Key)).Scan(&slug)
 			if errors.Is(err, pgx.ErrNoRows) {

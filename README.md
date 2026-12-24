@@ -1,6 +1,8 @@
-# Overline API
+# down bad API
 
-Overline’s API, background worker, Supabase migrations and [Linux, Windows and macOS agent](agent/README.md). The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. Native builds come from [GitHub Releases](https://github.com/shady-labs/cockblock-api/releases).
+**Public radar** uses GET /v1/radar. It returns the latest 24 observations, check-based uptime over 1, 7, 30 and 90 days and up to 12 automatic outage intervals per selected pilot monitor. Missing history stays empty. Only the exact pilot entries in internal/service/radar.go are shared. Protect private checks by keeping them off this list.
+
+down bad’s API, background worker, Supabase migrations and [Linux, Windows and macOS agent](agent/README.md). The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. Native builds come from [GitHub Releases](https://github.com/shady-labs/cockblock-api/releases).
 
 ## Go API and worker
 
@@ -59,6 +61,7 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 
 | Method and route | Behavior |
 | --- | --- |
+| `GET /v1/radar` | Public read-only feed for the curated pilot monitors |
 | `GET, POST /v1/servers` | List private server histories or register a server with a name. Creation returns a reporting token once, or a single-use 15-minute code with `"install": true`. |
 | `GET /install.sh` | Download the Linux Docker installer with embedded agent build inputs |
 | `POST /v1/agent/claim` | Exchange the install code as a bearer credential for a plain-text reporting token. |
