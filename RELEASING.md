@@ -1,6 +1,8 @@
 # Releasing Overline API
 
-The personal Vercel project at https://overline-pilot.vercel.app remains the live combined deployment. Keep its hostname, passkey origin and single scheduler intact. Both split projects passed native production and preview build checks before their Git connections were disconnected. Pushes to this repository currently leave the pilot unchanged. Keep `OVERLINE_API_CD` unset and keep live credentials out of previews. Never deploy this repository alone over the combined pilot.
+Vercel builds `master` pushes and merges for production in `team-shady/cockblock-api`. Other branches get preview URLs. Keep `OVERLINE_API_CD` unset to avoid duplicate releases. GitHub Actions checks run independently and do not gate native builds. Native builds do not run migrations or move the scheduler. Configure a separate preview database and app origin before testing authenticated requests.
+
+The split deployments are separate from the live [personal pilot](https://overline-pilot.vercel.app). Preserve its links, passkey origin and single scheduler until a planned cutover. The split API requires its own runtime configuration. Verify /health before directing users to it.
 
 ## Alternative release through GitHub Actions
 

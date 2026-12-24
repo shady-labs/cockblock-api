@@ -22,9 +22,11 @@ The [initial push run](https://github.com/shady-labs/cockblock-api/actions/runs/
 
 Verified both GitHub repos by cloning master into separate local folders. Each history contained 15 filtered commits plus the split commit. Clean installs passed five web and five API tests, JavaScript syntax checks, the browser asset build, agent shell syntax, Go vet, race tests and Linux compilation. The pilot and personal GitHub repository were unchanged.
 
-## Personal pilot and Git deployments
+## Native Git deployments
 
-The personal Vercel project at https://overline-pilot.vercel.app remains the live combined deployment. Keep its hostname, passkey origin and single scheduler intact. Both split projects passed native production and preview build checks before their Git connections were disconnected. Pushes to this repository currently leave the pilot unchanged. Keep `OVERLINE_API_CD` unset and keep live credentials out of previews. Never deploy this repository alone over the combined pilot.
+Vercel builds `master` pushes and merges for production in `team-shady/cockblock-api`. Other branches get preview URLs. Keep `OVERLINE_API_CD` unset to avoid duplicate releases. GitHub Actions checks run independently and do not gate native builds. Native builds do not run migrations or move the scheduler. Configure a separate preview database and app origin before testing authenticated requests. Keep pilot credentials out of previews.
+
+The split deployments are separate from the live [personal pilot](https://overline-pilot.vercel.app). Preserve its links, passkey origin and single scheduler until a planned cutover. The split API requires its own runtime configuration. Verify /health before directing users to it.
 
 The [README directory tree](README.md#repository-structure) was checked against tracked paths. Update it when moving components. This documentation update requires no deployment.
 
