@@ -4,7 +4,7 @@ Overline’s API, background worker, Supabase migrations and [Linux agent](agent
 
 ## Go migration
 
-See [the Go migration notes](docs/go-migration.md) for the read-only monitor API slice, PostgreSQL contract tests, and event-driven cutover design.
+The Go branch contains monitor reads and a tested outbox dispatcher. See [the migration notes](docs/go-migration.md) for the order of API and worker ports and the compatibility checks that keep the frontend, agent, and integrations working. See [the changelog](CHANGELOG.md) for changes in progress.
 
 ## Run locally
 

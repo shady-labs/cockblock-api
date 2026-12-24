@@ -2,6 +2,18 @@
 
 The Go service currently implements workspace-key reads for `GET /v1/monitors`, `GET /v1/monitors/:id`, and `GET /v1/monitors/:id/checks`. The Node service remains the deployed API and owns writes, dashboard sessions, passkeys, agent endpoints, admin, and the scheduler. Keep the Go command on a separate local listener during comparison.
 
+## Migration order with stable consumers
+
+| Move into Go | Compatibility requirement |
+| --- | --- |
+| API health and public status reads | Preserve `/health` status codes and heartbeat freshness, `/status/:slug` with its daily history, and the compact `/status/:slug/data` feed. The web app uses these endpoints to render public pages. |
+| Workspace and feature routes | Port monitors, status settings and components, incidents, delivery history, and webhook management. Keep both `/v1/…` bearer access and `/app/api/…` session access, including their error shapes, pagination, and workspace limits. The current Go reads cover only the bearer path. |
+| Agent intake and heartbeat | Preserve the installer response, one-time claim behavior, report payloads, heartbeat URL format, status codes, and existing credentials. The Linux agent is already Go and can use the same API contract. |
+| Scheduler and delivery network transport | Port monitoring probes, lease-fenced check completion, incident transitions, and delivery sending. Preserve `/internal/tick`, webhook delivery IDs and retry behavior, egress policy, and the existing Supabase cron job. Enable only one production scheduler at cutover. |
+| Passkeys, sessions, and God Mode | Preserve the browser origin and RP ID, existing credentials and sessions, session cookies, admin redirects, visit expiry, and audit behavior. Verify with credentials and sessions created by the Node implementation. |
+
+Begin with public status and health reads, then port the dashboard session bridge alongside the workspace routes. Keep existing Go and Node tests as a shared acceptance baseline. The consumer-facing rollout requires no changes to the frontend, agent, routing aliases, or Supabase configuration if those contracts pass. The production API deployment still needs its own Go build and entry point change.
+
 ## Code boundaries
 
 - `cmd/api-go` owns process startup, HTTP timeouts, and graceful shutdown.
