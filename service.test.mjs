@@ -1,0 +1,186 @@
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { once } from 'node:events';
+
+process.env.OVERLINE_DATA = mkdtempSync(join(tmpdir(), 'overline-test-'));
+const { createApi } = await import('./api.mjs');
+const { createWorker } = await import('./worker.mjs');
+const { sqliteStorage } = await import('./runtime-storage.mjs');
+const { createPostgresStorage } = await import('./postgres.mjs');
+const { endpoint, publicAddress, probe } = await import('./network.mjs');
+
+test('public egress rejects non-public addresses and DNS results', async () => {
+  for (const address of [
+    '127.0.0.1', '169.254.169.254', '10.2.0.33', '100.64.0.2', '192.168.5.6',
+    '::1', '::ffff:127.0.0.1', 'fe80::1', 'fd00::1', '2001:db8::1', '2002:7f00:1::1'
+  ]) {
+    assert.equal(publicAddress(address), false, address);
+  }
+  assert.equal(publicAddress('93.184.216.34'), true);
+  assert.equal(publicAddress('2606:4700::1111'), true);
+  assert.throws(() => endpoint('http://0x7f000001/'), /public IP/);
+  assert.throws(() => endpoint('http://user:pass@example.com/'), /without credentials/);
+  const simulatedLocalDomain = await probe({ kind: 'http', target: 'http://localhost:9222', timeout: 2 });
+  assert.equal(simulatedLocalDomain.state, 'down');
+  assert.match(simulatedLocalDomain.detail, /restricted address/);
+});
+
+async function exerciseLifecycle(t, storage) {
+  const { registry, workspace } = storage;
+  const alpine = await registry.provision('alpine', 'Alpine');
+  const harbor = await registry.provision('harbor', 'Harbor');
+  const server = createApi(storage);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const base = 'http://127.0.0.1:' + server.address().port;
+  t.after(() => new Promise(resolve => server.close(resolve)));
+
+  let health = 'operational';
+  const payloads = [];
+  const worker = createWorker({
+    storage,
+    tickMs: 25,
+    runCheck: item => item.kind === 'heartbeat' ? probe(item) : {
+      state: health, latency: health === 'down' ? null : 43, detail: health === 'down' ? 'HTTP 503' : 'HTTP 200'
+    },
+    sendWebhook: item => {
+      payloads.push(JSON.parse(item.payload));
+      return { ok: true, detail: 'HTTP 204' };
+    }
+  });
+  t.after(worker.stop);
+
+  async function request(path, { method = 'GET', key, body, status = 200 } = {}) {
+    const headers = {};
+    if (key) headers.Authorization = 'Bearer ' + key;
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    const response = await fetch(base + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    const data = response.headers.get('Content-Type')?.startsWith('application/json') && response.status !== 204
+      ? await response.json() : await response.text();
+    assert.equal(response.status, status, path + ' ' + JSON.stringify(data));
+    return data;
+  }
+  async function until(find) {
+    for (let attempt = 0; attempt < 80; attempt++) {
+      const value = await find();
+      if (value) return value;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    throw new Error('Timed out waiting for a worker result');
+  }
+
+  await request('/v1/monitors', { status: 401 });
+  await request('/status/alpine', { status: 404 });
+
+  const monitor = await request('/v1/monitors', {
+    method: 'POST', key: alpine, status: 201,
+    body: { type: 'http', name: 'Public API', target: 'https://example.com/health', failureThreshold: 2, published: true }
+  });
+  const heartbeat = await request('/v1/monitors', {
+    method: 'POST', key: alpine, status: 201, body: { type: 'heartbeat', name: 'Backup job' }
+  });
+  await request(heartbeat.heartbeatPath, { method: 'POST', status: 204 });
+  const backup = await until(async () => {
+    const row = await request('/v1/monitors/' + heartbeat.id, { key: alpine });
+    return row.status === 'operational' && row;
+  });
+  assert.ok(!Object.hasOwn(backup, 'heartbeatPath'));
+  assert.equal((await request('/v1/monitors', { key: harbor })).items.length, 0);
+  await request('/v1/monitors/' + monitor.id, { key: harbor, status: 404 });
+  await request('/v1/webhooks', {
+    method: 'POST', key: harbor, status: 400,
+    body: { name: 'Invalid route', url: 'https://example.com/webhook', monitorId: monitor.id }
+  });
+  await request('/v1/monitors', {
+    method: 'POST', key: alpine, status: 400, body: { type: 'tcp', name: 'Local', target: '127.0.0.1:443' }
+  });
+  const hook = await request('/v1/webhooks', {
+    method: 'POST', key: alpine, status: 201,
+    body: { name: 'On-call', url: 'https://example.com/webhook', monitorId: monitor.id }
+  });
+  await request('/v1/webhooks/' + hook.id + '/test', { method: 'POST', key: alpine, status: 202 });
+  await until(() => payloads.find(item => item.event === 'test'));
+  await request('/v1/status-page', { method: 'PATCH', key: alpine, body: { enabled: true } });
+
+  const monitorPath = '/v1/monitors/' + monitor.id;
+  const setName = name => request(monitorPath, { method: 'PATCH', key: alpine, body: { name } });
+  const lastState = () => request(monitorPath, { key: alpine });
+  await until(async () => (await lastState()).status === 'operational');
+  health = 'down';
+  await setName('Public API');
+  await until(async () => {
+    const checks = await request(monitorPath + '/checks', { key: alpine });
+    return checks.items[0]?.state === 'down';
+  });
+  assert.equal((await lastState()).status, 'operational');
+  assert.equal((await request('/v1/incidents', { key: alpine })).items.length, 0);
+  await setName('Public API');
+  const outage = await until(() => payloads.find(item => item.event === 'down'));
+  const publicData = await request('/status/alpine/data');
+  assert.equal(publicData.components.length, 1);
+  assert.equal(publicData.components[0].state, 'down');
+  assert.equal(publicData.incidents[0].id, outage.incident);
+  assert.doesNotMatch(JSON.stringify(publicData), /example\.com|heartbeatPath/);
+  assert.match(await request('/status/alpine'), /Service disruption/);
+  await request('/status/harbor/data', { status: 404 });
+
+  health = 'operational';
+  await setName('Public API');
+  const recovery = await until(() => payloads.find(item => item.event === 'recovery'));
+  assert.equal(recovery.incident, outage.incident);
+  assert.equal((await request('/status/alpine/data')).incidents[0].state, 'resolved');
+  assert.equal((await request('/v1/deliveries', { key: alpine })).items.filter(item => item.state === 'delivered').length, 3);
+  assert.equal((await request('/health')).worker, 'online');
+
+  const db = workspace('alpine');
+  assert.equal((await db.monitor(monitor.id)).state, 'operational');
+  assert.equal((await db.incidentList())[0].state, 'resolved');
+  const replacementKey = await registry.rotate('alpine');
+  await request('/v1/workspace', { key: alpine, status: 401 });
+  assert.equal((await request('/v1/workspace', { key: replacementKey })).slug, 'alpine');
+}
+
+test('SQLite workspace, check, alert, and status lifecycle', t => exerciseLifecycle(t, sqliteStorage()));
+
+test('PostgreSQL workspace, check, alert, status, and worker lease lifecycle', async t => {
+  let PGlite;
+  try {
+    ({ PGlite } = await import(process.env.OVERLINE_PGLITE_MODULE || '@electric-sql/pglite'));
+  } catch (error) {
+    if (error.code !== 'ERR_MODULE_NOT_FOUND' || process.env.OVERLINE_PGLITE_MODULE) throw error;
+    t.skip('Run npm ci for the PostgreSQL integration test.');
+    return;
+  }
+  const db = new PGlite();
+  const migration = readFileSync(new URL('./supabase/migrations/001_overline.sql', import.meta.url), 'utf8');
+  await db.exec(migration);
+  await db.exec(migration);
+  await db.exec(readFileSync(new URL('./supabase/migrations/002_self_service.sql', import.meta.url), 'utf8'));
+  const wrap = client => ({
+    async query(sql, parameters) {
+      const result = await client.query(sql, parameters);
+      return { ...result, rowCount: result.affectedRows };
+    }
+  });
+  const adapter = createPostgresStorage({ ...wrap(db), transaction: operation => db.transaction(tx => operation(wrap(tx))) });
+  t.after(() => db.close());
+  await adapter.registry.provision('lease-test', 'Lease test');
+  await adapter.createMonitor('lease-test', {
+    name: 'Check', kind: 'http', target: 'https://example.com', period: 60, timeout: 5, slow: 500, threshold: 1, published: false, paused: false
+  }, 'lease-check');
+  const leaseDb = adapter.workspace('lease-test');
+  const now = Date.now();
+  const [claimed, competing] = await Promise.all([leaseDb.dueMonitors(now, 1), leaseDb.dueMonitors(now, 1)]);
+  assert.equal(claimed.length + competing.length, 1);
+  const initial = (claimed.length ? claimed : competing)[0];
+  const [replacement] = await leaseDb.dueMonitors(now + 91_000, 1);
+  assert.notEqual(initial.lease, replacement.lease);
+  await leaseDb.recordCheck(initial, { state: 'down', latency: null, detail: 'Stale worker result' });
+  assert.equal((await leaseDb.monitor('lease-check')).state, 'pending');
+  await leaseDb.removeMonitor('lease-check');
+  await exerciseLifecycle(t, adapter);
+});

@@ -1,0 +1,21 @@
+
+services:
+  api:
+    build: .
+    command: ["node", "api.mjs"]
+    environment:
+      OVERLINE_HOST: 0.0.0.0
+      PORT: 4388
+    ports:
+      - "127.0.0.1:4388:4388"
+    volumes:
+      - overline_data:/app/data
+    restart: unless-stopped
+  worker:
+    build: .
+    command: ["node", "worker.mjs"]
+    volumes:
+      - overline_data:/app/data
+    restart: unless-stopped
+volumes:
+  overline_data:
