@@ -1,5 +1,11 @@
 # down bad API
 
+## Connect a machine
+
+[Monitor this machine](https://cockblock.vercel.app/#ai) uses browser approval without CLI login, MCP or an API key. Windows and macOS use their native agents. Linux requires local Docker. The web helpers verify existing installer hashes, run the installation and check both local state and the first report.
+
+POST /v1/authorization/start with client machine, access enroll, name and platform (windows, darwin or linux). Keep the verifier in memory. Only the request ID goes in the browser link. Enter the eight-character code in the selected workspace within five minutes. POST /v1/authorization/poll with client, id and verifier. The approved exchange returns one install ticket for the existing agent claim endpoint. Subsequent polls disclose only waiting or reported for that server for up to 15 minutes. Never log responses or send codes to chat.
+
 ## Browser access and deployment evidence
 
 See the [CLI guide](docs/cli.md) for signed installation, browser login, read-only MCP, local host plans and recovery. Developers shows connected clients and recent assistant activity. Only an explicit proposal grant and a separate browser approval can apply the three supported changes. Configure [provider events](docs/provider-events.md) separately for each approved project. The API serves installers from internal/cliinstall, routes signed events to internal/features and stores consent and review state in PostgreSQL.

@@ -37,6 +37,60 @@ func checkAssistant(t *testing.T, request assistantRequest, exec func(string, ..
 		request("POST", base+"/requests/"+d.ID, first, "", fmt.Sprintf(`{"decision":%q,"workspace":%q,"code":%q}`, decision, slug, code), origin, status)
 	}
 	request("POST", start, "", "", `{"client":"mcp","access":"write"}`, "", 400)
+	// Machine approval never yields a developer credential.
+	request("POST", start, "", "", `{"client":"machine","access":"enroll","platform":"other","name":"pc"}`, "", 400)
+	for _, platform := range []string{"linux", "windows", "darwin"} {
+		begin := func() login {
+			var d login
+			if json.Unmarshal([]byte(request("POST", start, "", "", fmt.Sprintf(`{"client":"machine","access":"enroll","platform":%q,"name":"test-%s"}`, platform, platform), "", 200)), &d) != nil {
+				t.Fatal("start")
+			}
+			return d
+		}
+		blocked := begin()
+		decide(blocked, owner, "approve", blocked.Code, 200)
+		exec("UPDATE overline.workspaces SET agent_signup=false WHERE slug=$1", owner)
+		exchange(blocked, "machine", 403)
+		exec("UPDATE overline.workspaces SET agent_signup=true,server_limit=0 WHERE slug=$1", owner)
+		exchange(blocked, "machine", 409)
+		exec("UPDATE overline.workspaces SET server_limit=20 WHERE slug=$1", owner)
+		exec("DELETE FROM overline.device_requests WHERE id=$1", blocked.ID)
+		d := begin()
+		details := request("GET", base+"/requests/"+d.ID, first, "", "", origin, 200)
+		if !strings.Contains(details, "test-"+platform) || strings.Contains(details, "grantMinutes") {
+			t.Fatal("machine preview")
+		}
+		exchange(d, "cli", 404)
+		if !strings.Contains(exchange(d, "machine", 200), "pending") {
+			t.Fatal("approval required")
+		}
+		decide(d, other, "approve", d.Code, 403)
+		decide(d, owner, "approve", "bad", 400)
+		decide(d, owner, "approve", d.Code, 200)
+		decide(d, owner, "approve", d.Code, 410)
+		var ticket struct{ Install, Token string }
+		if json.Unmarshal([]byte(exchange(d, "machine", 200)), &ticket) != nil || !strings.HasPrefix(ticket.Install, "ovi_") || ticket.Token != "" {
+			t.Fatal("expected only an install ticket")
+		}
+		waiting := exchange(d, "machine", 200)
+		if !strings.Contains(waiting, "waiting") || strings.Contains(waiting, "ovi_") {
+			t.Fatal("ticket replay")
+		}
+		token := request("POST", "/v1/agent/claim", "", ticket.Install, "", "", 200)
+		request("POST", "/v1/agent/claim", "", ticket.Install, "", "", 401)
+		if !strings.Contains(exchange(d, "machine", 200), "waiting") {
+			t.Fatal("claim alone is not verification")
+		}
+		request("POST", "/v1/agent/report", "", token, fmt.Sprintf(`{"os":%q,"kernel":"fixture","arch":"amd64","cores":2,"uptime":10,"cpu":5,"memory":100,"memoryUsed":20,"disk":100,"diskUsed":60,"tx":0,"rx":0}`, platform), "", 204)
+		if !strings.Contains(exchange(d, "machine", 200), "reported") {
+			t.Fatal("report not verified")
+		}
+		dup := begin()
+		decide(dup, owner, "approve", dup.Code, 200)
+		exchange(dup, "machine", 409)
+		exec("DELETE FROM overline.device_requests WHERE id=$1 OR id=$2", d.ID, dup.ID)
+		exec("DELETE FROM overline.servers WHERE workspace=$1 AND name=$2", owner, "test-"+platform)
+	}
 	expired := startLogin("cli", "read")
 	exec("UPDATE overline.device_requests SET expires=0 WHERE id=$1", expired.ID)
 	decide(expired, owner, "approve", expired.Code, 410)

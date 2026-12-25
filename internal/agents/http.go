@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
@@ -173,28 +172,15 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string) error
 		if e != nil {
 			return e
 		}
-		id := uuid.NewString()
+		var id string
 		prefix, field := "ova_", "token"
 		if body["install"] == true {
 			prefix, field = "ovi_", "code"
 		}
 		key := newKey(prefix)
 		err := pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
-			var enabled bool
-			var limit, count int
-			if err := tx.QueryRow(ctx, "SELECT agent_signup,server_limit FROM overline.workspaces WHERE slug=$1 FOR UPDATE", slug).Scan(&enabled, &limit); err != nil {
-				return err
-			}
-			if !enabled {
-				return &features.Error{Status: 403, Message: "Agent enrollment is disabled."}
-			}
-			if err := tx.QueryRow(ctx, "SELECT count(*) FROM overline.servers WHERE workspace=$1", slug).Scan(&count); err != nil {
-				return err
-			}
-			if count >= limit {
-				return &features.Error{Status: 409, Message: "This workspace has reached its server limit."}
-			}
-			_, err := tx.Exec(ctx, "INSERT INTO overline.servers(workspace,id,name,token_hash,created) VALUES ($1,$2,$3,$4,$5)", slug, id, name, hash(key), time.Now().UnixMilli())
+			var err error
+			id, err = Register(ctx, tx, slug, name, "", key)
 			return err
 		})
 		if err != nil {

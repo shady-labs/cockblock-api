@@ -1,5 +1,11 @@
 # down bad API handoff
 
+## Machine enrollment
+
+Deploy the API first. Migration 013 extends device_requests without granting machine access to developer_keys. Confirm the migration and runtime preflight on production before shipping the interface, then check worker health after 90 seconds. The client must never treat ticket exchange as proof of reporting. Check the exact server, workspace and membership, and keep registration serialized against manual additions. No binary release. Roll back the UI first, then the API if needed. Leave applied SQL in place.
+
+Verified locally with Go vet, race tests, disposable TLS PostgreSQL, previous API rollback, separate worker tests, preview build, six CLI builds and a virtual passkey through the interface. Three platform fixtures claimed a single ticket each and posted synthetic reports. Actual host installation is a separate OS test.
+
 ## Sprint 4.5 · rollout
 
 Apply migration 012 with the guarded API deployment. Verify the ledger, runtime preflight, health and a second worker heartbeat after 90 seconds. Keep agent v1.1.1 pinned. Release the CLI via [keyless publication](docs/cli.md#verified-installation-and-recovery) after master CI. Ship the compatible Developers UI before setting DOWNBAD_MCP_APPROVALS=1 and redeploying. Default grants stay read-only. Disable the flag and redeploy on regression. Roll back the executable separately from schema fixes. Use a forward migration only.
