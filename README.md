@@ -1,5 +1,11 @@
 # down bad API
 
+## Working on a sprint
+
+[Sprint epics](https://github.com/orgs/shady-labs/projects/1/views/1) · [All issues](https://github.com/orgs/shady-labs/projects/1/views/2)
+
+Choose an epic for a coordinated release or pick an unblocked child issue to contribute independently. Follow the [sprint delivery procedure](AGENTS.md#sprint-delivery) and link your PR to the relevant issues across repositories.
+
 ## Continuous integration
 
 [GitHub Actions](.github/workflows/ci.yml) runs on pull requests to master, pushes to master and manual runs. Go verifies modules and runs vet, the race suite against disposable TLS PostgreSQL, a separate worker cycle, preview compilation and six CLI cross-builds. Run `bash scripts/test-postgres.sh` with Docker and OpenSSL 3 from the repo root to reproduce the database checks. The fixture binds to loopback, applies the 001–008 baseline, then exercises the migration ledger and runtime grants. Vercel alone runs live migration checks and deployment.

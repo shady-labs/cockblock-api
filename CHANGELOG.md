@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Document [sprint delivery](AGENTS.md#sprint-delivery) with cross-repository epics, dependencies and verification before closing issues.
+
 - Restore GitHub Actions checks on pull requests and master.
 
 - Serve the same Linux installer from the pinned downbad-agent v1.1.1 module. Client development and future releases move to [downbad-agent](https://github.com/shady-labs/downbad-agent). Existing installs continue unchanged.
