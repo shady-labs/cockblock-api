@@ -52,7 +52,7 @@ func (v *validator) fields(data object, allowed ...string) {
 }
 func (v *validator) services(value any) object {
 	raw, _ := value.(object)
-	v.fields(raw, "docker", "config", "containers", "checks")
+	v.fields(raw, "docker", "config", "containers", "checks", "dockerAgeSeconds", "dockerLimit", "dockerIssue", "checksIssue", "checksComplete", "dockerComplete")
 	containers, ok := raw["containers"].([]any)
 	checks, valid := raw["checks"].([]any)
 	if !ok || !valid || len(containers) > 50 || len(checks) > 8 {
@@ -61,6 +61,36 @@ func (v *validator) services(value any) object {
 	}
 	result := object{"docker": v.choice(raw["docker"], "docker", "off", "ok", "limited", "stale", "invalid"),
 		"config": v.choice(raw["config"], "config", "ok", "invalid")}
+	for _, k := range []string{"dockerIssue", "checksIssue"} {
+		if value, ok := raw[k]; ok {
+			result[k] = v.choice(value, k, "none", "permission", "unavailable", "stale", "limited", "invalid")
+		}
+	}
+	for _, k := range []string{"dockerComplete", "checksComplete"} {
+		if value, ok := raw[k]; ok {
+			b, ok := value.(bool)
+			if !ok {
+				v.fail("Expected boolean completeness.")
+			}
+			result[k] = b
+		}
+	}
+	if x, ok := raw["dockerAgeSeconds"]; ok {
+		result["dockerAgeSeconds"] = v.integer(x, "dockerAgeSeconds", 0, 315360000)
+	}
+	if x, ok := raw["dockerLimit"]; ok {
+		result["dockerLimit"] = v.integer(x, "dockerLimit", 1, 50)
+	}
+	if age, ok := result["dockerAgeSeconds"].(int64); ok && age > 150 && (result["docker"] == "ok" || result["docker"] == "limited") {
+		result["docker"] = "stale"
+		result["dockerIssue"] = "stale"
+	}
+	if result["docker"] != "ok" || (result["dockerIssue"] != nil && result["dockerIssue"] != "none") {
+		result["dockerComplete"] = false
+	}
+	if result["config"] != "ok" || (result["checksIssue"] != nil && result["checksIssue"] != "none") {
+		result["checksComplete"] = false
+	}
 	inventory := make([]object, len(containers))
 	for i, entry := range containers {
 		c, _ := entry.(object)

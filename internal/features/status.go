@@ -42,12 +42,14 @@ func (q *request) page() (result, error) {
 	if q.path == "/v1/status-page/components" {
 		switch q.method {
 		case "GET":
-			components, err := q.all("SELECT id,name,state FROM overline.status_components WHERE workspace=$1 ORDER BY created,id")
+			components, err := q.all("SELECT id,name,state,'manual' AS freshness FROM overline.status_components WHERE workspace=$1 ORDER BY created,id")
 			if err != nil {
 				return result{}, err
 			}
-			monitors, err := q.all(`SELECT id,name,CASE WHEN paused THEN 'paused' ELSE state END AS state
-    FROM overline.monitors WHERE workspace=$1 AND published ORDER BY created,id`)
+			monitors, err := q.all(`SELECT id,name,CASE WHEN paused THEN 'paused' ELSE state END AS state,
+ checked AS "checkedAt", period AS "intervalSeconds", CASE WHEN paused THEN 'paused' WHEN checked IS NULL THEN 'pending'
+ WHEN checked + period::bigint*1000 + 90000 < $2 THEN 'stale' ELSE 'fresh' END AS freshness
+ FROM overline.monitors WHERE workspace=$1 AND published ORDER BY created,id`, time.Now().UnixMilli())
 			return ok(object{"items": components, "monitors": monitors}), err
 		case "POST":
 			name := q.text("name", 80, nil)

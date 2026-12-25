@@ -140,11 +140,30 @@ func TestClaimsTransitionsAndReplays(t *testing.T) {
 	if err := f.pool.QueryRow(f.ctx, "SELECT id,state,resolved,published FROM overline.incidents WHERE workspace=$1 AND automatic", f.workspace).Scan(&id, &state, &resolved, &published); err != nil || state != "resolved" || !published || resolved != f.now.UnixMilli() {
 		t.Fatalf("incident mismatch %s %v", state, err)
 	}
-	deliveries, err := f.queue.ClaimDeliveries(f.ctx, f.workspace, f.now, 6)
-	if err != nil || len(deliveries) != 2 {
-		t.Fatalf("deliveries: %d %v", len(deliveries), err)
-	}
-	for i, d := range deliveries {
+	for i := range 2 {
+		deliveries, err := f.queue.ClaimDeliveries(f.ctx, f.workspace, f.now, 6)
+		if err != nil || len(deliveries) != 1 {
+			t.Fatalf("expected ordered deliveries: %d %v", len(deliveries), err)
+		}
+		d := deliveries[0]
+		if i == 0 {
+			if ok, e := f.queue.FinishDelivery(f.ctx, f.workspace, d, outbox.Completion{Attempts: 1, State: "queued", Due: f.now.Add(time.Second)}); !ok || e != nil {
+				t.Fatal(e)
+			}
+			early, e := f.queue.ClaimDeliveries(f.ctx, f.workspace, f.now, 6)
+			if e != nil || len(early) != 0 {
+				t.Fatal("recovery overtook retry")
+			}
+			f.now = f.now.Add(time.Second)
+			retry, e := f.queue.ClaimDeliveries(f.ctx, f.workspace, f.now, 6)
+			if e != nil || len(retry) != 1 || retry[0].ID != d.ID {
+				t.Fatal("expected same delivery")
+			}
+			d = retry[0]
+		}
+		if ok, e := f.queue.FinishDelivery(f.ctx, f.workspace, d, outbox.Completion{Attempts: d.Attempts + 1, State: "delivered", Due: f.now}); !ok || e != nil {
+			t.Fatal(e)
+		}
 		var payload struct {
 			DeliveryID, Event, Workspace, Incident, State, Detail, Time string
 			Monitor                                                     struct{ ID, Name, Type string }
@@ -213,6 +232,20 @@ func TestInfrastructureDedupAndRecovery(t *testing.T) {
 	if err := f.pool.QueryRow(f.ctx, `SELECT payload FROM overline.outbox WHERE workspace=$1 AND event='infrastructure_recovery'`, f.workspace).Scan(&detail); err != nil || !strings.Contains(detail, `"previous":["Offline"]`) || !strings.Contains(detail, `"problems":[]`) {
 		t.Fatal("expected recovery event", err)
 	}
+	f.exec(`UPDATE overline.servers SET history='[{"time":95000,"services":{"docker":"ok","config":"ok","containers":[{"name":"db","state":"dead"}],"checks":[{"name":"dns","up":false}]}}]' WHERE workspace=$1`)
+	run(95000, 4)
+	f.exec(`UPDATE overline.servers SET history='[{"time":96000,"services":{"docker":"limited","config":"ok","containers":[],"checks":[]}}]' WHERE workspace=$1`)
+	run(96000, 5)
+	run(96500, 5)
+	if err := f.pool.QueryRow(f.ctx, `SELECT payload FROM overline.outbox WHERE workspace=$1 AND created=96000`, f.workspace).Scan(&detail); err != nil || !strings.Contains(detail, "Container · db") || !strings.Contains(detail, "Check failed · dns") || !strings.Contains(detail, "Docker coverage limited") {
+		t.Fatal("missing partial report evidence", err)
+	}
+	f.exec(`UPDATE overline.servers SET history='[{"time":97000,"services":{"docker":"ok","config":"ok","containers":[{"name":"db","state":"running","health":"healthy"}],"checks":[{"name":"dns","up":true}]}}]' WHERE workspace=$1`)
+	run(97000, 6)
+	run(98000, 6)
+	if err := f.pool.QueryRow(f.ctx, `SELECT event FROM overline.outbox WHERE workspace=$1 AND created=97000`, f.workspace).Scan(&detail); err != nil || detail != "infrastructure_recovery" {
+		t.Fatal("reliable recovery missing", err)
+	}
 }
 
 // Full-cycle tests must run in a separate worker-only database. They visit all
@@ -250,5 +283,40 @@ func TestScheduledCycle(t *testing.T) {
 	var seen int64
 	if err := f.pool.QueryRow(f.ctx, "SELECT value FROM overline.runtime WHERE key='worker'").Scan(&seen); err != nil || seen < f.now.Add(-31*time.Second).UnixMilli() {
 		t.Fatal("worker heartbeat not advanced", err)
+	}
+	var completed int64
+	if err := f.pool.QueryRow(f.ctx, "SELECT value FROM overline.runtime WHERE key='worker_completed'").Scan(&completed); err != nil || completed < seen {
+		t.Fatal("missing completed cycle", err)
+	}
+	block := make(chan struct{})
+	started := make(chan struct{})
+	f.probe = func(context.Context, monitor, time.Time) network.Result {
+		close(started)
+		<-block
+		return network.Result{State: "operational"}
+	}
+	result := make(chan error, 1)
+	go func() { result <- f.Tick(f.ctx) }()
+	select {
+	case <-started:
+	case <-f.ctx.Done():
+		t.Fatal("probe not started")
+	}
+	// The worker starts probes before it commits the heartbeat. Wait for the scheduler gate.
+	select {
+	case f.gate <- struct{}{}:
+		<-f.gate
+	case <-f.ctx.Done():
+		close(block)
+		t.Fatal("scheduler did not finish")
+	}
+	var heartbeat, still int64
+	if err := f.pool.QueryRow(f.ctx, "SELECT (SELECT value FROM overline.runtime WHERE key='worker'),(SELECT value FROM overline.runtime WHERE key='worker_completed')").Scan(&heartbeat, &still); err != nil || still != completed || heartbeat <= seen {
+		close(block)
+		t.Fatal("heartbeat incorrectly counted as completion", err)
+	}
+	close(block)
+	if err := <-result; err != nil {
+		t.Fatal(err)
 	}
 }

@@ -133,7 +133,7 @@ func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result netwo
 			return err
 		}
 		rows, err = tx.Query(ctx, `SELECT id FROM overline.subscriptions WHERE workspace=$1 AND enabled
-  AND (monitor IS NULL OR monitor=$2) AND (event='both' OR event=$3) ORDER BY id FOR KEY SHARE`, m.Workspace, m.ID, event)
+  AND (monitor IS NULL OR monitor=$2) AND (event='both' OR event=$3) ORDER BY id FOR SHARE`, m.Workspace, m.ID, event)
 		if err != nil {
 			return err
 		}

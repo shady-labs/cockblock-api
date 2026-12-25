@@ -64,9 +64,27 @@ func TestRadarVisibility(t *testing.T) {
 			}
 		}
 		if tc.want == "both" {
-			page, err := store.PublicStatus(ctx, "pilot", time.Now().UnixMilli(), false)
+			stamp := time.Now().UnixMilli()
+			if _, e := store.pool.Exec(ctx, "UPDATE overline.monitors SET checked=$1,state='operational' WHERE workspace='pilot'", stamp); e != nil {
+				t.Fatal(e)
+			}
+			page, err := store.PublicStatus(ctx, "pilot", stamp, false)
 			if err != nil || len(page.Components) != 1 || !strings.Contains(string(page.Components[0].Windows), "buckets") || strings.Contains(string(page.Components[0].Windows), "latency") {
 				t.Fatalf("public history: %v", err)
+			}
+			if page.Components[0].Freshness != "fresh" {
+				t.Fatal("initial sample should be fresh")
+			}
+			delayed, e := store.PublicStatus(ctx, "pilot", stamp+211000, true)
+			if e != nil || len(delayed.Components) != 1 || delayed.Components[0].Freshness != "stale" || *delayed.Components[0].CheckedAt != stamp || delayed.UpdatedAt == page.UpdatedAt {
+				t.Fatal("page refresh hid a stale reading", e)
+			}
+			if _, e := store.pool.Exec(ctx, "UPDATE overline.monitors SET checked=$1 WHERE workspace='pilot'", stamp+211000); e != nil {
+				t.Fatal(e)
+			}
+			resumed, e := store.PublicStatus(ctx, "pilot", stamp+211000, true)
+			if e != nil || resumed.Components[0].Freshness != "fresh" {
+				t.Fatal("fresh reading not reflected")
 			}
 		}
 		entries, e := store.Radar(ctx)

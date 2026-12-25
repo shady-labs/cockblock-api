@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -48,6 +49,7 @@ func scanMonitor(row scanner, includeRecent bool) (monitorapi.Monitor, error) {
 	if item.Paused {
 		item.Status = "paused"
 	}
+	item.Freshness = observation(item.Status, item.CheckedAt, &item.IntervalSeconds, time.Now().UnixMilli())
 	if includeRecent {
 		var samples []monitorapi.Sample
 		if err := json.Unmarshal(recent, &samples); err != nil {

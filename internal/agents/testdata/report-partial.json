@@ -1,0 +1,32 @@
+{
+  "os": "linux",
+  "services": {
+    "docker": "stale",
+    "config": "invalid",
+    "checks": [],
+    "containers": [
+      {
+        "name": "worker",
+        "state": "running",
+        "health": "healthy"
+      }
+    ],
+    "dockerAgeSeconds": 86400,
+    "dockerComplete": false,
+    "dockerLimit": 50,
+    "dockerIssue": "stale",
+    "checksComplete": false,
+    "checksIssue": "permission"
+  },
+  "cpu": 31,
+  "memory": 4096,
+  "memoryUsed": 2048,
+  "disk": 65536,
+  "diskUsed": 4096,
+  "rx": 23,
+  "tx": 13,
+  "uptime": 120,
+  "cores": 4,
+  "kernel": "fixture",
+  "arch": "amd64"
+}

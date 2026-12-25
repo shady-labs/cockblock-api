@@ -1,0 +1,20 @@
+{
+  "os": "linux",
+  "services": {
+    "docker": "ok",
+    "config": "ok",
+    "checks": [],
+    "containers": []
+  },
+  "cpu": 31,
+  "memory": 4096,
+  "memoryUsed": 2048,
+  "disk": 65536,
+  "diskUsed": 4096,
+  "rx": 23,
+  "tx": 13,
+  "uptime": 120,
+  "cores": 4,
+  "kernel": "fixture",
+  "arch": "amd64"
+}

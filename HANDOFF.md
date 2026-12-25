@@ -1,5 +1,19 @@
 # down bad API handoff
 
+## Sprint 4.7 · Product quality and reliability
+
+The API owner ships first. Current local evidence covers the four [delivery epics](https://github.com/orgs/shady-labs/projects/1/views/9) with [contracts and operator guidance](docs/reliability.md).
+
+- [Data integrity](https://github.com/shady-labs/downbad-infra/issues/98) — PATCH rejects unconfirmed changes and open automatic incidents. CLI dry runs, refusal, explicit replacement and repeat apply passed against the local PostgreSQL fixture. Verify the dashboard and keep prior CLI binaries on safe errors until a separate release.
+- [Monitoring reliability](https://github.com/shady-labs/downbad-infra/issues/99) — Refresh cannot renew stale samples. Queued automatic retries respect disable and resource ordering. Worker progress, partial collection and scoped MCP fields have fixture coverage. Verify public pages, admin progress and webhook behavior after rollout.
+- [Agent reliability](https://github.com/shady-labs/downbad-agent/issues/28) — An expired, provably unclaimed ticket can be cleared once. Lost-response, wrong-workspace, racing recovery and old reporter tests passed. Verify native flows separately. Keep legacy downloads until an authorized installer pin update.
+- [Customer experience](https://github.com/shady-labs/downbad-interface/issues/72) — Adding a passkey requires fresh proof in the original session. Two simulated authenticators, cancellation, cross-account, expiry and replay cases passed. The integration lead reviewed the passkey change independently. Verify both browser credentials with the new interface before closing.
+
+Local checks passed on Go 1.25, including vet, module verification, the race suite with disposable TLS PostgreSQL 17, separate worker execution, previous API rollback rehearsal, preview validation, six CLI builds and the shell installer fixture. Windows installer execution remains with hosted CI. No public CLI or agent release is part of this API change.
+
+Before promoting the clients, confirm Vercel applied `015_reliability.sql` once, completed the restricted-role checks and serves the merged SHA. Verify public health and advancing worker activity beyond 90 seconds. If needed, revert dependent clients first. Keep SQL in place and use a forward migration. The previous API executable lacks the replacement guard, so suspend target changes during rollback. Check deployed revisions and client evidence in the sprint PRs.
+
+
 ## Sprint 4.6 · Browser-first machine enrollment
 
 The API accepts a desktop challenge and port, verifies the user-approved proof or fallback code and tracks installation for the approving user and workspace. The agent submits its service check and the API checks for server history independently. Machine enrollment grants only `agent:enroll`. MCP, CLI and browser automation remain separate. See the [contract](README.md#machine-authorization-contract).

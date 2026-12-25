@@ -195,3 +195,45 @@ alerts: [{name: Ops, event: both, url_env: DOWNBAD_WEBHOOK_OPS}]
 		t.Fatal(err, writes)
 	}
 }
+
+func TestReplacementRequiresExactConsent(t *testing.T) {
+	old := "https://example.org/private"
+	cfg := config{Monitors: []monitor{{ID: "abc", Name: "API", URL: "https://example.net/next"}}}
+	current := object{"id": "abc", "name": "API", "type": "http", "target": old, "freshness": "pending"}
+	writes := 0
+	c := fixture(t, func(r *http.Request) (int, any) {
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/workspace":
+			return 200, object{"slug": "sample"}
+		case "GET /v1/monitors":
+			return 200, object{"items": []object{current}}
+		case "PATCH /v1/monitors/abc":
+			var body object
+			if json.NewDecoder(r.Body).Decode(&body) != nil || body["expectedTarget"] != old || body["replaceTarget"] != true {
+				t.Fatal("missing target confirmation")
+			}
+			current["target"] = body["target"]
+			writes++
+			return 200, current
+		}
+		t.Fatal("unknown operation")
+		return 400, nil
+	})
+	if _, err := c.reconcile(cfg, true); err == nil || writes != 0 {
+		t.Fatal("unattended replacement")
+	}
+	plan, e := c.reconcile(cfg, false)
+	raw, _ := json.Marshal(plan)
+	if e != nil || strings.Contains(string(raw), "private") || !strings.Contains(string(raw), "erases checks") {
+		t.Fatal("unsafe plan", e)
+	}
+	cfg.Monitors[0].ReplaceFrom = old
+	for range 2 {
+		if _, err := c.reconcile(cfg, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if writes != 1 {
+		t.Fatal("repeated replacement")
+	}
+}

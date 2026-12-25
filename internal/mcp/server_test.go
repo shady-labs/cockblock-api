@@ -64,12 +64,15 @@ func TestSession(t *testing.T) {
 func TestServerProjection(t *testing.T) {
 	for _, tool := range []string{"list_servers", "list_containers", "list_private_checks"} {
 		var data object
-		err := json.Unmarshal([]byte(`{"items":[{"name":"box","history":[{"time":1,"os":"SECRET"},{"time":2,"cpu":23,"services":{"checks":[{"name":"ping","target":"SECRET"}],"containers":[{"name":"db","token":"SECRET"}]}}]}]}`), &data)
+		err := json.Unmarshal([]byte(`{"items":[{"name":"box","history":[{"time":1,"os":"SECRET"},{"time":2,"cpu":23,"services":{"dockerIssue":"stale","dockerObservedAt":100,"dockerComplete":false,"checksIssue":"permission","config":"invalid","checks":[{"name":"ping","target":"SECRET"}],"containers":[{"name":"db","token":"SECRET"}]}}]}]}`), &data)
 		if err != nil {
 			t.Fatal(err)
 		}
 		raw, _ := json.Marshal(project(tool, data, ""))
 		s := string(raw)
+		if strings.Contains(s, "dockerObservedAt") != (tool == "list_containers") || strings.Contains(s, "permission") != (tool == "list_private_checks") {
+			t.Fatal("wrong scope for quality fields")
+		}
 		if strings.Contains(s, "SECRET") || !strings.Contains(s, `"time":2`) || strings.Contains(s, "ping") != (tool == "list_private_checks") || strings.Contains(s, `"db"`) != (tool == "list_containers") {
 			t.Fatal(s)
 		}

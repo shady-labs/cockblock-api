@@ -94,7 +94,6 @@ func (h *handler) clientID(r *http.Request) string {
 }
 
 func (h *handler) issue(w http.ResponseWriter, r *http.Request, data []byte, kind string) error {
-	ctx := r.Context()
 	var user account
 	var challenge string
 	var options any
@@ -103,7 +102,7 @@ func (h *handler) issue(w http.ResponseWriter, r *http.Request, data []byte, kin
 		if err != nil {
 			return err
 		}
-		if err = available(ctx, h.pool, input.Handle); err != nil {
+		if err = available(r.Context(), h.pool, input.Handle); err != nil {
 			return err
 		}
 		user = input
@@ -122,6 +121,10 @@ func (h *handler) issue(w http.ResponseWriter, r *http.Request, data []byte, kin
 		}
 		challenge, options = session.Challenge, login.Response
 	}
+	return h.issueChallenge(w, r, kind, challenge, options, user)
+}
+func (h *handler) issueChallenge(w http.ResponseWriter, r *http.Request, kind, challenge string, options, user any) error {
+	ctx := r.Context()
 	payload, err := json.Marshal(user)
 	if err != nil {
 		return err
@@ -207,41 +210,49 @@ func (h *handler) verify(w http.ResponseWriter, r *http.Request, data []byte, ki
 }
 
 func (h *handler) authenticate(ctx context.Context, data []byte, challenge, prior, token string) error {
+	key, next, err := h.assertAccount(ctx, data, challenge)
+	if err != nil {
+		return err
+	}
+	return h.login(ctx, key, next, prior, token)
+}
+
+func (h *handler) assertAccount(ctx context.Context, data []byte, challenge string) (storedKey, int64, error) {
 	var key storedKey
 	var body struct {
 		ID string `json:"id"`
 	}
 	unknown := fail(401, "That passkey is not registered with down bad.")
 	if err := json.Unmarshal(data, &body); err != nil || body.ID == "" || len(body.ID) > 1400 {
-		return unknown
+		return key, 0, unknown
 	}
 	err := h.pool.QueryRow(ctx, "SELECT id,user_id,public_key,counter FROM overline.app_passkeys WHERE id=$1", body.ID).
 		Scan(&key.ID, &key.UserID, &key.PublicKey, &key.Counter)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return unknown
+		return key, 0, unknown
 	}
 	if err != nil {
-		return err
+		return key, 0, err
 	}
 	invalid := fail(401, "Passkey sign-in could not be verified. Try again.")
 	parsed, err := protocol.ParseCredentialRequestResponseBytes(data)
 	if err != nil || base64.RawURLEncoding.EncodeToString(parsed.RawID) != key.ID || !bytes.Equal(parsed.Response.UserHandle, []byte(key.UserID)) {
-		return invalid
+		return key, 0, invalid
 	}
 	// Existing records store the COSE key and counter, without the historical backup flags.
 	// Use the library's protocol verifier for this record format. Require user
 	// verification and presence, check the owner above, then enforce replay limits.
 	c := h.web.Config
 	if !verifyAssertion(c, parsed, challenge, key.PublicKey) {
-		return invalid
+		return key, 0, invalid
 	}
 	auth := parsed.Response.AuthenticatorData
 	if auth.Flags.HasBackupState() && !auth.Flags.HasBackupEligible() {
-		return invalid
+		return key, 0, invalid
 	}
 	next := int64(auth.Counter)
 	if (next > 0 || key.Counter > 0) && next <= key.Counter {
-		return invalid
+		return key, 0, invalid
 	}
-	return h.login(ctx, key, next, prior, token)
+	return key, next, nil
 }

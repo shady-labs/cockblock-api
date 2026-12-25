@@ -231,7 +231,21 @@ func TestWorkspaceFeatures(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `INSERT INTO overline.incidents(workspace,id,monitor,title,impact,state,published,automatic,opened) VALUES($1,'auto',$2,'Outage','major','investigating',true,true,1)`, a, id); err != nil {
 		t.Fatal(err)
 	}
-	changed := call(a, "PATCH", path, `{"target":"https://example.org/new"}`, 200)
+	replace := `{"target":"https://example.org/new","expectedTarget":"https://example.org/","replaceTarget":true}`
+	call(a, "PATCH", path, `{"target":"https://example.org/new"}`, 409)
+	call(a, "PATCH", path, replace, 409)
+	var open bool
+	if err := pool.QueryRow(t.Context(), "SELECT resolved IS NULL FROM overline.incidents WHERE workspace=$1 AND id='auto'", a).Scan(&open); err != nil || !open {
+		t.Fatal("target edit closed an incident")
+	}
+	if _, err := pool.Exec(t.Context(), "UPDATE overline.incidents SET resolved=2,state='resolved' WHERE workspace=$1 AND id='auto'", a); err != nil {
+		t.Fatal(err)
+	}
+	call(a, "PATCH", path, strings.Replace(replace, "example.org/", "stale.org/", -1), 409)
+	if len(call(a, "GET", path+"/checks", "", 200)["items"].([]any)) == 0 {
+		t.Fatal("lost history before consent")
+	}
+	changed := call(a, "PATCH", path, replace, 200)
 	if changed["status"] != "pending" || changed["checkedAt"] != nil {
 		t.Fatal("target change did not reset old results")
 	}

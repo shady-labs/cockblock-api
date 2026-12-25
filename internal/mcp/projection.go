@@ -6,7 +6,7 @@ import "strings"
 // target URLs, heartbeat paths, free-form errors or incident messages to models.
 var safeFields = func() map[string]bool {
 	m := map[string]bool{}
-	for _, k := range strings.Fields("id slug name selfServe type status state intervalSeconds visibility paused checkedAt createdAt items monitors servers slots until width total passing average min max p95 p99 buckets slot latency time count sums peaks title impact opened resolved componentId monitorId automatic updates theme enabled published cpu memory memoryUsed disk diskUsed rx tx uptime os cores containers checks health up docker subscription event created environment commit") {
+	for _, k := range strings.Fields("id freshness enrollmentState config dockerFreshness checksFreshness dockerObservedAt checksObservedAt dockerAgeSeconds dockerComplete dockerLimit checksComplete checksIssue dockerIssue slug name selfServe type status state intervalSeconds visibility paused checkedAt createdAt items monitors servers slots since observed until width total passing average min max p95 p99 buckets slot latency time count sums peaks title impact opened resolved componentId monitorId automatic updates theme enabled published cpu memory memoryUsed disk diskUsed rx tx uptime os cores containers checks health up docker subscription event created environment commit") {
 		m[k] = true
 	}
 	return m
@@ -37,6 +37,9 @@ func states(data object) object {
 		s, _ := item["state"].(string)
 		if s == "" {
 			s, _ = item["status"].(string)
+		}
+		if item["freshness"] == "stale" && s != "down" {
+			s = "stale"
 		}
 		n, _ := counts[s].(int)
 		counts[s] = n + 1
@@ -74,13 +77,39 @@ func project(name string, data object, id string) object {
 				}
 			case "list_private_checks":
 				item["checks"] = services["checks"]
+				item["checksFreshness"] = quality(item["state"], services["checksComplete"], services["checksIssue"])
+				for _, k := range []string{"config", "checksComplete", "checksIssue", "checksObservedAt"} {
+					item[k] = services[k]
+				}
 			case "list_containers":
 				item["containers"] = services["containers"]
 				item["docker"] = services["docker"]
+				item["dockerFreshness"] = quality(item["state"], services["dockerComplete"], services["dockerIssue"])
+				if services["docker"] == "off" {
+					item["dockerFreshness"] = "off"
+				} else if services["docker"] == "stale" {
+					item["dockerFreshness"] = "stale"
+				}
+				for _, k := range []string{"dockerAgeSeconds", "dockerObservedAt", "dockerComplete", "dockerLimit", "dockerIssue"} {
+					item[k] = services[k]
+				}
 			}
 		}
 	case "get_workspace_health":
 		return object{"slug": data["slug"], "name": data["name"], "monitors": data["monitors"], "servers": data["servers"]}
 	}
 	return sanitized(data).(object)
+}
+
+func quality(state, complete, issue any) string {
+	switch {
+	case state == "offline" || issue == "stale":
+		return "stale"
+	case complete == true:
+		return "fresh"
+	case complete == false:
+		return "partial"
+	default:
+		return "unknown"
+	}
 }

@@ -3,6 +3,7 @@ package agents
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -42,6 +43,10 @@ func Register(ctx context.Context, tx pgx.Tx, slug, name, issuer, key string) (s
 		return "", &features.Error{Status: 409, Message: "This workspace has reached its server limit."}
 	}
 	id := uuid.NewString()
-	_, err := tx.Exec(ctx, "INSERT INTO overline.servers(workspace,id,name,token_hash,created) VALUES ($1,$2,$3,$4,$5)", slug, id, name, hash(key), time.Now().UnixMilli())
+	var ticket any
+	if strings.HasPrefix(key, "ovi_") {
+		ticket = hash(key)
+	}
+	_, err := tx.Exec(ctx, "INSERT INTO overline.servers(workspace,id,name,token_hash,created,enrollment_digest) VALUES ($1,$2,$3,$4,$5,$6)", slug, id, name, hash(key), time.Now().UnixMilli(), ticket)
 	return id, err
 }

@@ -59,15 +59,15 @@ func (s *Store) PublicStatus(ctx context.Context, slug string, now int64, compac
 
 func publicComponents(ctx context.Context, tx pgx.Tx, slug string, now int64, compact bool) ([]publicapi.Component, error) {
 	rows, err := tx.Query(ctx, `
-		SELECT id,name,state,uptime,daily,source,windows FROM (
+		SELECT id,name,state,uptime,daily,source,checked,period,windows FROM (
 			SELECT m.id,m.name,CASE WHEN m.paused THEN 'paused' ELSE m.state END AS state,
-				h.uptime,h.daily,'' AS source,0 AS section,m.created,
+				h.uptime,h.daily,'' AS source,0 AS section,m.created,m.checked,m.period,
                 CASE WHEN $4 THEN NULL ELSE (
                    SELECT json_agg(w ORDER BY days) FROM (
-                    SELECT days,$3::bigint AS until,sum(total) AS total,sum(passing) AS passing,
+                    SELECT days,$3::bigint AS until,min(first_check) AS since,max(last_check) AS observed,sum(total) AS total,sum(passing) AS passing,
                      json_agg(b ORDER BY slot) AS buckets FROM (
                      SELECT days,slots-1-least(slots-1,($3::bigint-time)/width_ms) AS slot,
-                       count(*) AS total,count(*) FILTER(WHERE state!='down') AS passing,
+                       min(time) as first_check,max(time) as last_check,count(*) AS total,count(*) FILTER(WHERE state!='down') AS passing,
                        bool_or(state='degraded') AS degraded
                      FROM overline.checks x
                      JOIN (VALUES (1,24,3600000),(7,28,21600000),(30,30,86400000),(90,90,86400000))
@@ -90,7 +90,7 @@ func publicComponents(ctx context.Context, tx pgx.Tx, slug string, now int64, co
 			) h
 			WHERE m.workspace=$1 AND m.published
 			UNION ALL
-			SELECT id,name,state,NULL,NULL,'manual',1,created,NULL
+			SELECT id,name,state,NULL,NULL,'manual',1,created,NULL,NULL,NULL
 			FROM overline.status_components WHERE workspace=$1
 		) components ORDER BY section,created,id`, slug, now-statusWindow.Milliseconds(), now, compact)
 	if err != nil {
@@ -102,9 +102,10 @@ func publicComponents(ctx context.Context, tx pgx.Tx, slug string, now int64, co
 	for rows.Next() {
 		var item publicapi.Component
 		var daily, windows []byte
-		if err := rows.Scan(&item.ID, &item.Name, &item.State, &item.Uptime, &daily, &item.Source, &windows); err != nil {
+		if err := rows.Scan(&item.ID, &item.Name, &item.State, &item.Uptime, &daily, &item.Source, &item.CheckedAt, &item.IntervalSeconds, &windows); err != nil {
 			return nil, err
 		}
+		item.Freshness = observation(item.State, item.CheckedAt, item.IntervalSeconds, now)
 		if !compact && item.Source != "manual" {
 			if daily == nil {
 				daily = []byte("null")
@@ -160,4 +161,19 @@ func publicIncidents(ctx context.Context, tx pgx.Tx, slug string, components []p
 		incidents = append(incidents, item)
 	}
 	return incidents, rows.Err()
+}
+
+func observation(state string, checked *int64, cadence *int, now int64) string {
+	switch {
+	case cadence == nil:
+		return "manual"
+	case state == "paused":
+		return "paused"
+	case checked == nil:
+		return "pending"
+	case now-*checked > int64(*cadence)*1000+90000:
+		return "stale"
+	default:
+		return "fresh"
+	}
 }

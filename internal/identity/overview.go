@@ -44,7 +44,11 @@ var overviewQueries = []struct {
         WHERE a.created >= $1::bigint - 7776000000 ORDER BY a.created DESC,a.id LIMIT 100`, true},
 	{"settings", `SELECT
         (SELECT value FROM overline.runtime WHERE key='worker') AS heartbeat,
-        (SELECT value FROM overline.runtime WHERE key='account_limit') AS capacity`, false},
+        (SELECT value FROM overline.runtime WHERE key='account_limit') AS capacity,
+ (SELECT value FROM overline.runtime WHERE key='worker_completed') AS completed,
+ (SELECT value FROM overline.runtime WHERE key='worker_failure' AND value>$1::bigint-900000) AS last_failure,
+ (SELECT count(*) FROM overline.monitors WHERE NOT paused AND due<$1::bigint-90000) AS overdue,
+ (SELECT min(due) FROM overline.outbox WHERE state='queued' AND due<=$1::bigint) AS oldest_due`, true},
 }
 
 func (h *handler) overview(ctx context.Context, tx pgx.Tx, actor administrator, now int64) (object, error) {

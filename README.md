@@ -1,5 +1,13 @@
 # down bad API
 
+## Reliable monitoring and setup
+
+- [Replacing a target](docs/cli.md#replacing-a-target) requires deliberate confirmation. Create a separate monitor to keep history.
+- [Reading status and infrastructure](docs/reliability.md) covers sample age, coverage gaps, alert order and worker diagnostics.
+- From a signed-in browser, add a backup passkey while you still have a working one. You must verify your existing passkey first. There is no password reset if you lose every passkey.
+- If a machine never registers, wait for the expired setup action in Infrastructure. Confirm the workspace, exact server ID and name before clearing the unused installation. A fresh setup requires new approval. Never delete a reporting machine to repair its connection.
+
+
 ## Assistant approvals
 
 MCP asks assistants to use native choices before submitting a proposal, with explicit chat consent when choices are unavailable. The person who connected the assistant still reviews changes in the browser.

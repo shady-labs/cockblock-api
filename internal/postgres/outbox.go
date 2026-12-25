@@ -19,10 +19,17 @@ func (s *Store) ClaimDeliveries(ctx context.Context, workspace string, now time.
 	defer cancel()
 	rows, err := s.pool.Query(ctx, `
 		WITH ready AS (
-			SELECT id FROM overline.outbox
-			WHERE workspace=$1 AND state='queued' AND due<=$2
-				AND (lease_until IS NULL OR lease_until<=$2)
-			ORDER BY due,id LIMIT $3 FOR UPDATE SKIP LOCKED
+			SELECT o.id FROM overline.outbox o
+ JOIN overline.subscriptions s ON o.workspace=s.workspace AND o.subscription=s.id
+ WHERE o.workspace=$1 AND o.state='queued' AND o.due<=$2
+ AND (o.lease_until IS NULL OR o.lease_until<=$2)
+ AND (o.event='test' OR (s.enabled AND NOT EXISTS (
+ SELECT 1 FROM overline.outbox p WHERE p.workspace=o.workspace AND p.subscription=o.subscription
+ AND p.state='queued' AND p.event<>'test'
+ AND (p.created,p.transition_order)<(o.created,o.transition_order)
+ AND (p.payload::jsonb#>>'{monitor,id}'=o.payload::jsonb#>>'{monitor,id}'
+ OR p.payload::jsonb#>>'{server,id}'=o.payload::jsonb#>>'{server,id}'))))
+ ORDER BY o.due,o.id LIMIT $3 FOR UPDATE OF o SKIP LOCKED
 		), claimed AS (
 			UPDATE overline.outbox o SET lease=$4,lease_until=$5 FROM ready
 			WHERE o.workspace=$1 AND o.id=ready.id

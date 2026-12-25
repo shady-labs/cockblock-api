@@ -49,8 +49,18 @@ func New(pool *pgxpool.Pool) *Worker {
 
 // Pulse schedules a local daemon cycle. The context must outlive this call.
 func (w *Worker) Pulse(ctx context.Context) error {
-	_, err := w.schedule(ctx)
-	return err
+	jobs, err := w.schedule(ctx)
+	if err != nil {
+		return w.recordCycle(ctx, err)
+	}
+	// A live loop is not proof that work finished.
+	for _, j := range jobs {
+		if !finished(j) {
+			return nil
+		}
+		err = errors.Join(err, j.err)
+	}
+	return w.recordCycle(ctx, err)
 }
 
 // Tick waits for all work already running or claimed in the current cycle.
@@ -65,7 +75,16 @@ func (w *Worker) Tick(ctx context.Context) error {
 			err = errors.Join(err, j.err)
 		}
 	}
-	return err
+	return w.recordCycle(ctx, err)
+}
+
+func (w *Worker) recordCycle(ctx context.Context, cause error) error {
+	key := "worker_completed"
+	if cause != nil {
+		key = "worker_failure"
+	}
+	_, e := w.pool.Exec(ctx, `INSERT INTO overline.runtime(key,value) VALUES($1,$2) ON CONFLICT(key) DO UPDATE SET value=GREATEST(overline.runtime.value,EXCLUDED.value)`, key, w.now().UnixMilli())
+	return errors.Join(cause, e)
 }
 
 func (w *Worker) start(workspace, monitorID string, deliveries int, run func() error) {
@@ -115,6 +134,11 @@ func (w *Worker) schedule(ctx context.Context) ([]*job, error) {
 		defer func() { <-w.gate }()
 	case <-ctx.Done():
 		return nil, ctx.Err()
+	}
+	for _, j := range w.jobs {
+		if finished(j) && j.err != nil {
+			_ = w.recordCycle(ctx, j.err)
+		}
 	}
 	w.jobs = slices.DeleteFunc(w.jobs, finished)
 	err := w.cycle(ctx)

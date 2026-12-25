@@ -14,8 +14,9 @@ type sample struct {
 	Time                                    int64
 	CPU, Memory, MemoryUsed, Disk, DiskUsed float64
 	Services                                *struct {
-		Config, Docker string
-		Checks         []struct {
+		Config, Docker                 string
+		DockerComplete, ChecksComplete *bool
+		Checks                         []struct {
 			Name string
 			Up   bool
 		}
@@ -52,6 +53,12 @@ func (s sample) issues() []string {
 			if !check.Up {
 				problems = append(problems, "Check failed · "+check.Name)
 			}
+		}
+		if service.Config == "ok" && service.ChecksComplete != nil && !*service.ChecksComplete {
+			problems = append(problems, "Private checks incomplete")
+		}
+		if service.Docker == "limited" || (service.Docker == "ok" && service.DockerComplete != nil && !*service.DockerComplete) {
+			problems = append(problems, "Docker coverage limited")
 		}
 		if service.Docker == "stale" || service.Docker == "invalid" {
 			problems = append(problems, "Docker snapshot unavailable")
@@ -117,6 +124,7 @@ func (w *Worker) infrastructure(ctx context.Context, workspace string, now int64
 				if before == nil {
 					before = []string{}
 				}
+				current = srv.Latest.retain(before, current)
 				if len(current) > 0 {
 					active[srv.ID] = current
 				}
@@ -148,4 +156,47 @@ func (w *Worker) infrastructure(ctx context.Context, workspace string, now int64
 		}
 		return nil
 	})
+}
+
+func (s sample) retain(before, current []string) []string {
+	svc := s.Services
+	offline := slices.Contains(current, "Offline")
+	docker := !offline && svc != nil && svc.Docker == "ok" && (svc.DockerComplete == nil || *svc.DockerComplete)
+	checks := !offline && svc != nil && svc.Config == "ok" && (svc.ChecksComplete == nil || *svc.ChecksComplete)
+	for _, issue := range before {
+		hold := false
+		if strings.HasPrefix(issue, "Container · ") {
+			hold = true
+			if docker {
+				for _, c := range svc.Containers {
+					if strings.HasPrefix(issue, "Container · "+c.Name+" · ") {
+						hold = false
+						break
+					}
+				}
+			}
+			if hold && !offline && !slices.Contains(current, "Docker coverage limited") {
+				current = append(current, "Docker coverage limited")
+			}
+		}
+		if strings.HasPrefix(issue, "Check failed · ") {
+			hold = true
+			if checks {
+				for _, c := range svc.Checks {
+					if issue == "Check failed · "+c.Name {
+						hold = false
+						break
+					}
+				}
+			}
+			if hold && !offline && !slices.Contains(current, "Private checks incomplete") {
+				current = append(current, "Private checks incomplete")
+			}
+		}
+		if hold && !slices.Contains(current, issue) {
+			current = append(current, issue)
+		}
+	}
+	slices.SortFunc(current, func(a, b string) int { return slices.Compare(utf16.Encode([]rune(a)), utf16.Encode([]rune(b))) })
+	return current
 }

@@ -102,7 +102,7 @@ func TestFeatureContract(t *testing.T) {
 		{"POST", "/monitors/$api/check", "", 409, ""},
 		{"GET", "/monitors/$api/checks?limit=2", "", 200, ""},
 		{"GET", "/monitors?recentChecks=3", "", 200, ""},
-		{"PATCH", "/monitors/$api", `{"target":"https://example.org/health","paused":false}`, 200, ""},
+		{"PATCH", "/monitors/$api", `{"target":"https://example.org/health","expectedTarget":"https://example.org/","replaceTarget":true,"paused":false}`, 200, ""},
 		{"POST", "/monitors", `{"type":"heartbeat","name":"Backup"}`, 201, "beat"},
 		{"POST", "/monitors", `{"type":"tcp","name":"Database","target":"db.example.org:1234"}`, 201, "tcp"},
 		{"PATCH", "/status-page", `{"theme":"light","title":"Status","description":"","enabled":true}`, 200, ""},

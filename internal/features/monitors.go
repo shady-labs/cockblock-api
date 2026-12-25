@@ -210,15 +210,23 @@ func (q *request) monitors() (result, error) {
 			return result{}, err
 		}
 		if current["target"] != v.target {
+			if q.values["replaceTarget"] != true || q.values["expectedTarget"] != current["target"] {
+				return result{}, &Error{409, "Create a separate monitor to keep history, or review the current target and explicitly send replaceTarget and expectedTarget to discard checks."}
+			}
+			var active bool
+			if err = q.row("SELECT EXISTS(SELECT 1 FROM overline.incidents WHERE workspace=$1 AND monitor=$2 AND automatic AND resolved IS NULL)", id).Scan(&active); err != nil {
+				return result{}, err
+			}
+			if active {
+				return result{}, &Error{409, "This monitor has an open automatic incident. Create a separate monitor or wait for recovery."}
+			}
 			if err = q.exec("UPDATE overline.monitors SET state='pending',failures=0,checked=NULL WHERE workspace=$1 AND id=$2", id); err != nil {
 				return result{}, err
 			}
 			if err = q.exec("DELETE FROM overline.checks WHERE workspace=$1 AND monitor=$2", id); err != nil {
 				return result{}, err
 			}
-			if err = q.resolveAutomatic(id, "The monitor target was changed.", now); err != nil {
-				return result{}, err
-			}
+
 		}
 		updated, err := q.one(`UPDATE overline.monitors SET name=$3,target=$4,period=$5,timeout=$6,slow=$7,
    threshold=$8,published=$9,paused=$10,due=$11,lease=NULL,lease_until=NULL

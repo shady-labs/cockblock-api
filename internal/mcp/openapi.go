@@ -17,7 +17,7 @@ var operations = []struct{ method, path, scope, summary, query, body string }{
 	{"get", "/v1/monitors", "monitors", "List monitors", "+recentChecks", ""},
 	{"post", "/v1/monitors", "monitors", "Create HTTP, TCP or heartbeat monitor. HTTP and TCP require target.", "", "*name *type target +intervalSeconds +timeoutSeconds +failureThreshold +slowMs ?published ?paused"},
 	{"get", "/v1/monitors/{id}", "monitors", "Get monitor", "", ""},
-	{"patch", "/v1/monitors/{id}", "monitors", "Edit monitor", "", "name target +intervalSeconds +timeoutSeconds +failureThreshold +slowMs ?published ?paused"},
+	{"patch", "/v1/monitors/{id}", "monitors", "Edit monitor. Changing target clears checks and requires the current expectedTarget and replaceTarget=true. An open automatic incident blocks replacement.", "", "name target expectedTarget ?replaceTarget +intervalSeconds +timeoutSeconds +failureThreshold +slowMs ?published ?paused"},
 	{"post", "/v1/monitors/{id}/check", "monitors", "Queue check", "", ""},
 	{"get", "/v1/monitors/{id}/checks", "monitors", "Read checks", "+limit +before", ""},
 	{"get", "/v1/monitors/{id}/analytics", "monitors", "Read analytics", "*range", ""},
