@@ -1,5 +1,9 @@
 # down bad API
 
+## Assistant approvals
+
+MCP asks assistants to use native choices before submitting a proposal, with explicit chat consent when choices are unavailable. The person who connected the assistant still reviews changes in the browser.
+
 ## Connect a machine
 
 [Monitor this machine](https://cockblock.vercel.app/#ai) uses browser approval without CLI login, MCP or an API key. Windows and macOS use their native agents. Linux requires local Docker. The web helpers verify existing installer hashes, run the installation and check both local state and the first report.
