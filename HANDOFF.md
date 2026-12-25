@@ -1,6 +1,14 @@
 # down bad API handoff
 
-## Sprint 4 · Developer platform
+## Infrastructure agent split
+
+[Agent PR #2](https://github.com/shady-labs/downbad-agent/pull/2) is merged and [v1.1.1](https://github.com/shady-labs/downbad-agent/releases/tag/v1.1.1) is published. See the [history map](https://github.com/shady-labs/downbad-agent/blob/master/HISTORY.md). Change client code and installer packaging there. This API pins the module in go.mod and go.sum, embeds the installer at compile time and owns enrollment, reporting, retention and revocation. Update the compatibility digest only after reviewing the complete rendered script.
+
+Local checks passed for module verification, vet, race tests with disposable TLS PostgreSQL, the separate worker suite, Docker and the database-free preview. The served script matched the previous pilot byte for byte. All four active desktop hashes matched the original downloads. Keep those releases available. The agent was built for all six targets. Windows tests were cross-compiled only.
+
+At PR creation, verify Vercel preview before merge. Check production SHA, migration log, runtime preflight, installer bytes on the API, web and pilot domains, signed-out routes and health beyond 90 seconds. No new SQL, credentials, scheduler or host changes. Restore the previous API deployment on regression. Leave desktop commands pinned until a separately tested client upgrade.
+
+## Sprint 4 · Developer platform (historical rollout)
 
 Deploy this PR first. The Vercel production build applies 010_developer_access.sql and checks runtime grants. Keep the existing scheduler, passkey origin and agent installer. Verify the production SHA, migration name, runtime preflight, installer, status and health beyond 90 seconds before completing rollout. Revert the deployment for a runtime regression. Keep applied SQL and use forward migrations.
 
@@ -46,7 +54,7 @@ All ten checks reported live samples. Validated the aggregate query read-only, G
 
 ## Native agents
 
-The Windows installer registers **down bad Agent** with Windows Service Control Manager. It uses automatic startup, Local Service, a service SID with read and execute access to a protected ProgramData folder, and the Application event log. It collects native host metrics and optional private checks. macOS still uses its per-user LaunchAgent, and Linux keeps the Docker `/install.sh` flow. All three use the same one-time enrollment and report endpoints. Go ingestion keeps the OS field and defaults older reports to Linux. See [agent installation and recovery](agent/README.md).
+The Windows installer registers **down bad Agent** with Windows Service Control Manager. It uses automatic startup, Local Service, a service SID with read and execute access to a protected ProgramData folder, and the Application event log. It collects native host metrics and optional private checks. macOS still uses its per-user LaunchAgent, and Linux keeps the Docker `/install.sh` flow. All three use the same one-time enrollment and report endpoints. Go ingestion keeps the OS field and defaults older reports to Linux. See [agent installation and recovery](https://github.com/shady-labs/downbad-agent).
 
 Go 1.25.12 tests and vet passed on Windows, including native counter collection and cancellation of in-flight reports on service stop and shutdown. Linux amd64 and both desktop architectures built. The Linux installer passed shell syntax verification. Keep the SQL baseline and migrations in LF format as specified by .gitattributes. Race tests require a C compiler.
 

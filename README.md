@@ -29,7 +29,7 @@ Radar windows include an `until` Unix millisecond timestamp and sparse `buckets`
 
 Authenticated monitor list and detail reads include `visibility` as `private`, `status`, `radar` or `both`. The stored `published` flag selects status page membership. Disabling the page hides both public surfaces. Pausing a monitor removes it from radar. Allow for the public feed cache when changing visibility.
 
-down bad’s API, background worker, Supabase migrations and [Linux, Windows and macOS agent](agent/README.md). The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. Native builds come from [GitHub Releases](https://github.com/shady-labs/cockblock-api/releases).
+This repository owns the API, background worker, Supabase migrations and agent ingestion. [downbad-agent](https://github.com/shady-labs/downbad-agent) owns the Linux, Windows and macOS clients and installer packaging. The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. The API embeds the Linux installer from the pinned Go module at build time. New agent tags do not update installed hosts. Existing desktop commands still download verified assets from [GitHub Releases](https://github.com/shady-labs/cockblock-api/releases).
 
 ## Go API and worker
 
@@ -59,7 +59,7 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 ├── main.go                  Go HTTP service and optional local worker
 ├── cmd/
 │   ├── downbad/             Native developer CLI and configuration planner
-│   ├── build/               Installer packaging, migration checks and preflight
+│   ├── build/               API compilation, migration checks and preflight
 │   ├── provision/           Create a workspace or rotate its API key
 │   ├── smoke/               Read-only release checks
 │   └── verify/              Disposable deployment-check workspace test
@@ -76,8 +76,7 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 │   ├── network/             Destination rules and probe transport
 │   ├── worker/              Scheduled monitoring and alerts
 │   └── outbox/              Webhook dispatch
-├── agent/                   Separate Go module for Linux, Windows and macOS
-├── scripts/                 Desktop agent and CLI packaging
+├── scripts/                 CLI packaging
 ├── supabase/                SQL history, grants and migration baseline
 ├── docs/                    Verification and rollout guide
 ├── Dockerfile               Static Go server image

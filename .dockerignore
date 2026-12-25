@@ -6,10 +6,4 @@
 !internal/**/*.go
 !supabase/migrations/*.sql
 !supabase/baseline.sha256
-!agent/main.go
-!agent/report.go
-!agent/services.go
-!agent/go.mod
-!agent/Dockerfile
-!agent/install.sh
 **/*_test.go
