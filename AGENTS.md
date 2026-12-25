@@ -5,6 +5,8 @@
 Review [the quality contracts](docs/reliability.md) before changing monitor edits, server enrollment, webhook dispatch or backup passkeys. Maintain separate clocks for request generation, observation and cycle completion. Keep expired enrollment recovery fenced by workspace, ID, name, original ticket and empty history. Require independent review for changes to passkey verification. Rehearse the previous executable against the new migration before promotion.
 
 
+Keep the CLI release candidate in `internal/cliinstall/VERSION` separate from the hosted installer pin in `SERVED_VERSION`. Promote the served pin only after authorized publication and verification of all assets.
+
 ## Sprint 4.6 machine connections
 
 Keep browser consent in `internal/identity` and agent registration, claim and ingestion in `internal/agents`. Preserve manual and headless enrollment. A local proof confirms the machine only. Always require a signed-in user to approve the workspace. Grant only `agent:enroll`, keep progress visible only to its issuer in that workspace, and test both orderings of local startup and first telemetry. Never include approval secrets in URLs, logs, assistant prompts or fixtures copied from real sessions.

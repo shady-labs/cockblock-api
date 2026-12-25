@@ -120,7 +120,7 @@ downbad plan
 
 ## Verified installation and recovery
 
-Use the installer in AI & Integrations with a recent GitHub CLI supporting `gh attestation verify`, workflow and source ref checks and hosted runner verification. Shell users need curl and shasum or sha256sum. Windows users need PowerShell 7.4+. Both paths use the version pinned in [VERSION](../internal/cliinstall/VERSION). Installation is explicit and never background-updates a pinned executable. Skip an installer if its version differs from the one you want.
+Use the installer in AI & Integrations with a recent GitHub CLI supporting `gh attestation verify`, workflow and source ref checks and hosted runner verification. Shell users need curl and shasum or sha256sum. Windows users need PowerShell 7.4+. Both paths use the version pinned in [SERVED_VERSION](../internal/cliinstall/SERVED_VERSION). Installation is explicit and never background-updates a pinned executable. Skip an installer if its version differs from the one you want.
 
 ```sh
 script=$(curl -qfsS https://cockblock-api.vercel.app/cli/install.sh) && sh -c "$script"
@@ -138,7 +138,7 @@ gh attestation verify SHA256SUMS --bundle provenance.jsonl --repo shady-labs/dow
 
 Check the first line names your expected version. Compare the exact filename and SHA-256 with `shasum -a 256 FILE` or `Get-FileHash FILE`. Keep the previous executable for recovery. After a verified upgrade, close the CLI and restore with `mv "$HOME/.local/bin/downbad.previous" "$HOME/.local/bin/downbad"` or `Move-Item -Force "$HOME/.local/bin/downbad.exe.previous" "$HOME/.local/bin/downbad.exe"`. An identical reinstall preserves the backup.
 
-Release maintainers update VERSION and release notes by PR. Only dispatch Publish signed CLI on master after CI, using the exact version with v prefix. GitHub signs the versioned manifest through the pinned attestation action without a standing key. The workflow verifies provenance and compares every downloaded draft asset before publishing. Inspect any failed draft privately. Never overwrite a published tag. A compromised master can still produce signed builds. Review workflow changes carefully.
+Release maintainers update the candidate [VERSION](../internal/cliinstall/VERSION) and release notes by PR. Keep SERVED_VERSION on the previous verified build during publication. Only dispatch Publish signed CLI on master after CI, using the exact version with v prefix. GitHub signs the versioned manifest through the pinned attestation action without a standing key. The workflow verifies provenance and compares every downloaded draft asset before publishing. After publication, verify all six downloads against the attested manifest and release SHA. Promote SERVED_VERSION through a second PR. Check GET and HEAD for both installers after deployment. If the candidate fails verification, leave SERVED_VERSION unchanged. To undo a promotion, restore the prior verified pin by PR. Inspect any failed draft privately. Never overwrite a published tag. A compromised master can still produce signed builds. Review workflow changes carefully.
 
 ## Host plans
 

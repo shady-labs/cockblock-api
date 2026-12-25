@@ -14,6 +14,12 @@ Local checks passed on Go 1.25, including vet, module verification, the race sui
 Before promoting the clients, confirm Vercel applied `015_reliability.sql` once, completed the restricted-role checks and serves the merged SHA. Verify public health and advancing worker activity beyond 90 seconds. If needed, revert dependent clients first. Keep SQL in place and use a forward migration. The previous API executable lacks the replacement guard, so suspend target changes during rollback. Check deployed revisions and client evidence in the sprint PRs.
 
 
+### Signed CLI v1.1.1
+
+The release candidate is v1.1.1 for reviewed monitor replacements. Both hosted installers and HEAD checks remain on v1.1.0 through publication. The release owner must wait for green master CI and dispatch Publish signed CLI on that exact master revision. Freeze other API merges until the workflow verifies and publishes all eight assets. Verify the downloaded attestation against the workflow, source SHA and master ref. Check all six hashes, then promote only SERVED_VERSION in the installer PR. If publication fails, keep the previous pin and inspect the draft. Existing users keep their installed CLI.
+
+Local release checks cover the served pin for GET and HEAD, missing artifact handling, the shell installer, CLI build matrix and server preview. Windows checks and the full TLS database suite run in CI. Production promotion and release evidence belong in the release record.
+
 ## Sprint 4.6 · Browser-first machine enrollment
 
 The API accepts a desktop challenge and port, verifies the user-approved proof or fallback code and tracks installation for the approving user and workspace. The agent submits its service check and the API checks for server history independently. Machine enrollment grants only `agent:enroll`. MCP, CLI and browser automation remain separate. See the [contract](README.md#machine-authorization-contract).
