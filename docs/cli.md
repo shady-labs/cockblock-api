@@ -1,9 +1,9 @@
 # down bad CLI
 
-Use Go 1.25 or newer. Add the Go binary directory to your PATH.
+For prebuilt downloads see [verified installation](#verified-installation-and-recovery). To build from source use Go 1.25 or newer in a reviewed checkout. Add the Go binary directory to your PATH.
 
 ```sh
-go install github.com/shady-labs/cockblock-api/cmd/downbad@latest
+go install ./cmd/downbad
 downbad --help
 downbad health
 downbad login
@@ -14,9 +14,31 @@ For a local build run `go build -o /tmp/downbad ./cmd/downbad` in the API repo. 
 
 ## Sign in
 
-`downbad login` opens [Developers](https://overline-pilot.vercel.app/app#developers) in the browser and prints the URL for headless hosts. Sign in, confirm your workspace, create a short-lived key with only the scopes needed and paste it at the hidden terminal prompt. The CLI verifies the key against that workspace and stores it in plaintext in your OS user configuration directory under `downbad/credentials`. On Unix the file mode is 0600. Keep your account and configuration directory private. `downbad logout` removes that local copy. Revoke the key in Developers to invalidate all copies.
+Run `downbad login` to open [Developers](https://overline-pilot.vercel.app/app#developers). A headless host prints the same link. Sign in, choose one workspace, review permissions, then enter the eight-character code from your own terminal. Never enter a code sent by someone else. A request lasts five minutes. Denied or expired requests require a fresh login.
 
-In CI, inject `DOWNBAD_TOKEN` from your secret manager to override stored credentials. Never paste keys into chat, command arguments, repository files or logs. Use `DOWNBAD_URL` to select an alternate trusted HTTPS origin. Plain HTTP works only for local development on localhost, 127.0.0.1 or [::1]. Stored credentials are bound to one exact origin. An environment token goes to the configured origin, so review that setting before running any workflow.
+The browser grants one hour of read access for monitors, incidents, servers, status, alerts and deployments. Use `downbad login --write` only for direct monitor edits. For other scopes, run `downbad login --key` and paste a manually issued developer key at the hidden prompt. Verify the selected workspace with `downbad status`.
+
+### Connect MCP over stdio
+
+1. Run `downbad login --mcp` and approve the separate read-only assistant connection.
+2. Configure your MCP client to launch the installed `downbad` executable with the single argument `mcp`. Use the same OS account and trusted origin. No token goes in the client configuration.
+3. Ask for current monitor states. Reauthenticate on expiry and restart the bridge. Existing hosted HTTP clients can continue using scoped manual keys.
+
+For optional proposals, use `downbad login --mcp --propose`. The `propose_change` tool accepts only these three settings, all as strings.
+
+| Action | Target | Value |
+| --- | --- | --- |
+| `monitor.slowMs` | HTTP or TCP monitor UUID | 0–45000 |
+| `alert.enabled` | Existing webhook UUID | `true` or `false` |
+| `status.theme` | `status-page` | `light` or `graphite` |
+
+The tool only prepares a preview. The granting user can cancel or confirm the exact diff in Developers before it expires in five minutes or the grant ends, whichever comes first. A changed configuration needs a new proposal. Applying changes requires an operator to set `DOWNBAD_MCP_APPROVALS=1` after review and testing. Leave it unset to disable approvals. Developers shows workspace activity in pages of 25 for 30 days, including correlation IDs and outcomes. Audit entries omit raw arguments, results and credentials. Removing a membership removes that user's subordinate grants and activity.
+
+### Local storage and revocation
+
+The CLI stores credentials in plaintext under the OS user configuration directory in `downbad/credentials` and `downbad/credentials.mcp`. Unix files use mode 0600. Keep that directory private. Run `downbad logout` or `downbad logout --mcp` to remove the corresponding local copy. Revoke the connection in Developers to invalidate all copies, including running bridges.
+
+In CI, inject `DOWNBAD_TOKEN` from your secret manager for REST commands. The MCP bridge ignores it. Never paste keys into chat, command arguments, repository files or logs. Use `DOWNBAD_URL` to select an alternate trusted HTTPS origin. Plain HTTP works only for local development on localhost, 127.0.0.1 or [::1]. Stored credentials are bound to one exact origin. An environment token goes to the configured origin, so review that setting before running any workflow.
 
 ## Commands
 
@@ -76,3 +98,43 @@ downbad plan
 - Matching names and settings are left alone. To update an existing monitor, explicitly add its `id` from `downbad monitors list`. With no ID a new name creates a monitor. Reuse the ID when renaming. Duplicate or conflicting names fail planning. Omitting a resource never deletes it.
 - Publishing a monitor adds it to the workspace status page. Review all published components before enabling a page. The optional page settings edit the workspace’s single page. Themes are light and graphite.
 - Alerts create workspace-wide generic webhooks. Use both, down, recovery or infrastructure. Provide the HTTPS destination in a separate `DOWNBAD_WEBHOOK_*` environment variable for new hooks. The plan omits its value. An enabled workspace hook with the same name and event is retained. The API hides saved URLs, so rotate destinations separately through the dashboard.
+
+## Verified installation and recovery
+
+Use the installer in Developers with a recent GitHub CLI supporting `gh attestation verify`, workflow and source ref checks and hosted runner verification. Shell users need curl and shasum or sha256sum. Windows users need PowerShell 7.4+. Both paths use the version pinned in [VERSION](../internal/cliinstall/VERSION). Installation is explicit and never background-updates a pinned executable. Skip an installer if its version differs from the one you want.
+
+```sh
+script=$(curl -qfsS https://cockblock-api.vercel.app/cli/install.sh) && sh -c "$script"
+```
+
+```powershell
+Invoke-RestMethod -Uri 'https://cockblock-api.vercel.app/cli/install.ps1' -MaximumRedirection 0 -ErrorAction Stop | Invoke-Expression
+```
+
+Add `$HOME/.local/bin` to PATH. Check `downbad version`. For a manual install download the binary, SHA256SUMS and provenance.jsonl from the [same release](https://github.com/shady-labs/downbad-infra/releases). Verify before executing anything.
+
+```sh
+gh attestation verify SHA256SUMS --bundle provenance.jsonl --repo shady-labs/downbad-infra --signer-workflow shady-labs/downbad-infra/.github/workflows/cli-release.yml --source-ref refs/heads/master --deny-self-hosted-runners
+```
+
+Check the first line names your expected version. Compare the exact filename and SHA-256 with `shasum -a 256 FILE` or `Get-FileHash FILE`. Keep the previous executable for recovery. After a verified upgrade, close the CLI and restore with `mv "$HOME/.local/bin/downbad.previous" "$HOME/.local/bin/downbad"` or `Move-Item -Force "$HOME/.local/bin/downbad.exe.previous" "$HOME/.local/bin/downbad.exe"`. An identical reinstall preserves the backup.
+
+Release maintainers update VERSION and release notes by PR. Only dispatch Publish signed CLI on master after CI, using the exact version with v prefix. GitHub signs the versioned manifest through the pinned attestation action without a standing key. The workflow verifies provenance and compares every downloaded draft asset before publishing. Inspect any failed draft privately. Never overwrite a published tag. A compromised master can still produce signed builds. Review workflow changes carefully.
+
+## Host plans
+
+Version 1 remains supported. Use version 2 with a workspace and an enrolled server ID from `downbad servers list`. Use opaque aliases, never private URLs or credentials.
+
+```yaml
+version: 2
+workspace: example
+servers:
+  - server: replace-with-enrolled-id
+    revision: 1
+    docker: true
+    checks:
+      - ref: queue
+        protocol: tcp
+```
+
+Run validate and plan. The CLI needs servers:read and at least one services report. Docker requires an existing healthy snapshot. Checks support tcp, http and https. An EXPORT change writes only a local `downbad-host-ID-REVISION.json` on apply. There is no remote execution. Transfer the reviewed file privately to the host operator for [local validation and application](https://github.com/shady-labs/downbad-agent#apply-an-approved-host-plan). Only the operator supplies bindings. Confirm the next report before claiming coverage. Identical exports are skipped, changed plans require a higher revision and omitted resources remain. If a multi-resource apply stops partway through, inspect completed operations and plan again.

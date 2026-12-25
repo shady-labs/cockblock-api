@@ -32,9 +32,13 @@ func (q *request) deployments() (result, error) {
 		if err != nil {
 			return result{}, err
 		}
-		err = q.exec(`DELETE FROM overline.deployments WHERE workspace=$1 AND id IN (
-    SELECT id FROM overline.deployments WHERE workspace=$1 ORDER BY created DESC,id OFFSET 500)`)
+		err = q.trimReleases()
 		return result{201, event}, err
 	}
 	return result{}, missing
+}
+
+func (q *request) trimReleases() error {
+	return q.exec(`DELETE FROM overline.deployments WHERE workspace=$1 AND id IN (
+    SELECT id FROM overline.deployments WHERE workspace=$1 ORDER BY created DESC,id OFFSET 500)`)
 }

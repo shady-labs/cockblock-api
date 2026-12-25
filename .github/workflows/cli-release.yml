@@ -1,0 +1,63 @@
+name: Publish signed CLI
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        required: true
+        description: Exact version from internal/cliinstall/VERSION
+        type: string
+permissions: {}
+concurrency: downbad-cli-release
+jobs:
+  publish:
+    if: github.repository == 'shady-labs/downbad-infra' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Require current master, green CI and unused version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$VERSION" == "$(cat internal/cliinstall/VERSION)" ]]
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh run list --workflow ci.yml --branch master --event push --commit "$GITHUB_SHA" --json conclusion --jq '.[0].conclusion')" = success
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/cli-$VERSION" --jq length)" = 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: |
+          go mod verify
+          go test ./cmd/downbad ./internal/cliinstall
+          sh scripts/build-cli.sh dist
+          (cd dist && sha256sum -c SHA256SUMS)
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        id: sign
+        with:
+          subject-path: dist/SHA256SUMS
+          create-storage-record: false
+      - name: Verify provenance and downloaded draft before publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.sign.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          cp "$BUNDLE" dist/provenance.jsonl
+          gh attestation verify dist/SHA256SUMS --bundle dist/provenance.jsonl --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/cli-release.yml" --source-ref "$GITHUB_REF" --source-digest "$GITHUB_SHA" --deny-self-hosted-runners
+          version=$(cat internal/cliinstall/VERSION)
+          tag=cli-$version
+          gh release create "$tag" dist/* --draft --target "$GITHUB_SHA" --title "down bad CLI $version" --notes-file docs/cli-release.md
+          gh release download "$tag" --dir downloaded
+          diff -r dist downloaded
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)" = "$GITHUB_SHA"
+          gh release edit "$tag" --draft=false

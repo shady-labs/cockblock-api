@@ -239,8 +239,9 @@ func TestDeveloperLifecycle(t *testing.T) {
 		}
 	}
 	defer exec("DELETE FROM overline.monitors WHERE workspace IN ($1,$2)", owner, other)
+	monitorID := uuid.NewString()
 	for _, slug := range []string{owner, other} {
-		exec("INSERT INTO overline.monitors(workspace,id,name,kind,target,period,timeout,slow,threshold,published,created,due) VALUES($1,$2,$1,'http','https://example.invalid',120,8,500,2,false,0,123456)", slug, uuid.NewString())
+		exec("INSERT INTO overline.monitors(workspace,id,name,kind,target,period,timeout,slow,threshold,published,created,due) VALUES($1,$2,$1,'http','https://example.invalid',120,8,500,2,false,0,123456)", slug, monitorID)
 	}
 	const list = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_monitors","arguments":{}}}`
 	scoped := func(token string) {
@@ -262,4 +263,5 @@ func TestDeveloperLifecycle(t *testing.T) {
 	request("POST", "/mcp", "", key, list, "", 401)
 	checkCLI(key, false)
 	scoped(issued.Token)
+	checkAssistant(t, request, exec, owner, other, first, second, monitorID)
 }

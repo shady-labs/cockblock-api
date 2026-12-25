@@ -1,5 +1,9 @@
 # down bad API
 
+## Browser access and deployment evidence
+
+See the [CLI guide](docs/cli.md) for signed installation, browser login, read-only MCP, local host plans and recovery. Developers shows connected clients and recent assistant activity. Only an explicit proposal grant and a separate browser approval can apply the three supported changes. Configure [provider events](docs/provider-events.md) separately for each approved project. The API serves installers from internal/cliinstall, routes signed events to internal/features and stores consent and review state in PostgreSQL.
+
 ## Release safeguards
 
 See the [cross-repository release checklist](docs/release-safeguards.md), [admin audit semantics](docs/audit.md) and [optional telemetry policy](docs/optional-telemetry.md). Dashboard callers can assert the current workspace using X-Downbad-Workspace. A mismatch returns 403. Older clients may omit the header and always use the session scope.

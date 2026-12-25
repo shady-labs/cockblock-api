@@ -26,11 +26,12 @@ monitors:
 `
 
 type config struct {
-	Version   int       `yaml:"version"`
-	Workspace string    `yaml:"workspace"`
-	Monitors  []monitor `yaml:"monitors"`
-	Page      *page     `yaml:"status_page"`
-	Alerts    []alert   `yaml:"alerts"`
+	Servers   []hostPlan `yaml:"servers"`
+	Version   int        `yaml:"version"`
+	Workspace string     `yaml:"workspace"`
+	Monitors  []monitor  `yaml:"monitors"`
+	Page      *page      `yaml:"status_page"`
+	Alerts    []alert    `yaml:"alerts"`
 }
 
 type monitor struct {
@@ -120,10 +121,13 @@ func parse(data []byte) (config, error) {
 	var cfg config
 	d := yaml.NewDecoder(bytes.NewReader(data))
 	d.KnownFields(true)
-	if len(data) > 65536 || d.Decode(&cfg) != nil || d.Decode(new(any)) != io.EOF || cfg.Version != 1 {
-		return cfg, errors.New("expected one version 1 YAML document with known fields, up to 64 KiB")
+	if len(data) > 65536 || d.Decode(&cfg) != nil || d.Decode(new(any)) != io.EOF || (cfg.Version != 1 && cfg.Version != 2) {
+		return cfg, errors.New("expected one version 1 or 2 YAML document with known fields, up to 64 KiB")
 	}
-	if len(cfg.Monitors) > 100 || len(cfg.Alerts) > 25 || len(cfg.Monitors)+len(cfg.Alerts) == 0 && cfg.Page == nil {
+	if err := cfg.checkHosts(); err != nil {
+		return cfg, err
+	}
+	if len(cfg.Monitors) > 100 || len(cfg.Alerts) > 25 || len(cfg.Monitors)+len(cfg.Alerts)+len(cfg.Servers) == 0 && cfg.Page == nil {
 		return cfg, errors.New("provide at least one resource with at most 100 monitors and 25 alerts")
 	}
 	names, ids := map[string]bool{}, map[string]bool{}

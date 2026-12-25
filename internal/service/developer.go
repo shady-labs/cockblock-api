@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"github.com/google/uuid"
 	"net/http"
 	"regexp"
 	"slices"
@@ -12,7 +13,7 @@ import (
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 )
 
-var developerBearer = regexp.MustCompile(`^(?i:Bearer) (dbk_[a-zA-Z0-9_-]{43})$`)
+var developerBearer = regexp.MustCompile(`^(?i:Bearer) (db[ka]_[a-zA-Z0-9_-]{43})$`)
 
 // Scope checks precede the ordinary workspace handlers. No generic prefix
 // for approvals, agent enrollment, account management or future resources.
@@ -85,6 +86,19 @@ func developerRequest(store *postgres.Store, w http.ResponseWriter, r *http.Requ
 		failure(w, 500, "Unexpected service error.")
 		return
 	}
+	correlation := uuid.NewString()
+	wrongClient := access.Client == "mcp" && path != "/mcp" || access.Client == "cli" && path == "/mcp"
+	expected := r.Header.Values("X-Downbad-Workspace")
+	if wrongClient || len(expected) != 0 && (len(expected) != 1 || expected[0] != access.Slug) {
+		if path == "/mcp" {
+			if err := store.RecordCall(r.Context(), access, correlation, "unknown", "deny", "denied"); err != nil {
+				failure(w, 503, "Audit unavailable.")
+				return
+			}
+		}
+		failure(w, 403, "Client or workspace does not match this grant.")
+		return
+	}
 	serve := func(out http.ResponseWriter, req *http.Request) {
 		required := developerPermission(req.Method, req.URL.EscapedPath())
 		if path == "/mcp" && req.Method != "GET" {
@@ -102,7 +116,15 @@ func developerRequest(store *postgres.Store, w http.ResponseWriter, r *http.Requ
 		workspace(out, req, access.Slug)
 	}
 	if path == "/mcp" {
-		mcp.Serve(w, r, access.Scopes, serve)
+		w.Header().Set("X-Downbad-Correlation", correlation)
+		mcp.ServeWithHooks(w, r, access.Scopes, serve, mcp.Hooks{
+			Audit: func(tool, decision, outcome string) error {
+				return store.RecordCall(r.Context(), access, correlation, tool, decision, outcome)
+			},
+			Propose: func(action, target, value string) (any, error) {
+				return store.Propose(r.Context(), access, correlation, action, target, value)
+			},
+		})
 		return
 	}
 	serve(w, r)
