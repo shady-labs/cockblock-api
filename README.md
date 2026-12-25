@@ -1,5 +1,9 @@
 # down bad API
 
+## Production source
+
+The build checks for GitHub repository `shady-labs/downbad-infra` on `master`. The Vercel project name and Go module path remain unchanged. Review the source guard and its tests before any future repository rename.
+
 ## Working on a sprint
 
 [Sprint epics](https://github.com/orgs/shady-labs/projects/1/views/1) · [All issues](https://github.com/orgs/shady-labs/projects/1/views/2)

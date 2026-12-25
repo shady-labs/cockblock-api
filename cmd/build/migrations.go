@@ -68,7 +68,7 @@ func gate(get func(string) string) (bool, error) {
 	}
 	if get("VERCEL_GIT_PROVIDER") != "github" ||
 		get("VERCEL_GIT_REPO_OWNER") != "shady-labs" ||
-		get("VERCEL_GIT_REPO_SLUG") != "cockblock-api" ||
+		get("VERCEL_GIT_REPO_SLUG") != "downbad-infra" ||
 		get("VERCEL_GIT_COMMIT_REF") != "master" ||
 		!regexp.MustCompile("^[a-f0-9]{40}$").MatchString(get("VERCEL_GIT_COMMIT_SHA")) {
 		return false, errors.New("unexpected source")

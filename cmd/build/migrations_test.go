@@ -12,10 +12,24 @@ import (
 )
 
 func TestBuildContext(t *testing.T) {
-	env := map[string]string{"VERCEL_ENV": "production", "VERCEL_GIT_PROVIDER": "github", "VERCEL_GIT_REPO_OWNER": "shady-labs", "VERCEL_GIT_REPO_SLUG": "cockblock-api", "VERCEL_GIT_COMMIT_REF": "master", "VERCEL_GIT_COMMIT_SHA": strings.Repeat("a", 40), "SUPABASE_PROJECT_REF": "demo", "OVERLINE_DATABASE_CA": "ca", "SUPABASE_MIGRATION_URL": "postgresql://overline_migrator.demo:example@aws-0-us-east-1.pooler.supabase.com:5432/postgres"}
+	env := map[string]string{"VERCEL_ENV": "production", "VERCEL_GIT_PROVIDER": "github", "VERCEL_GIT_REPO_OWNER": "shady-labs", "VERCEL_GIT_REPO_SLUG": "downbad-infra", "VERCEL_GIT_COMMIT_REF": "master", "VERCEL_GIT_COMMIT_SHA": strings.Repeat("a", 40), "SUPABASE_PROJECT_REF": "demo", "OVERLINE_DATABASE_CA": "ca", "SUPABASE_MIGRATION_URL": "postgresql://overline_migrator.demo:example@aws-0-us-east-1.pooler.supabase.com:5432/postgres"}
 	get := func(k string) string { return env[k] }
 	if ok, e := gate(get); !ok || e != nil {
 		t.Fatal("valid release refused")
+	}
+	for key, invalid := range map[string]string{
+		"VERCEL_GIT_REPO_SLUG":  "cockblock-api",
+		"VERCEL_GIT_REPO_OWNER": "other-owner",
+		"VERCEL_GIT_COMMIT_REF": "feature",
+		"VERCEL_GIT_PROVIDER":   "gitlab",
+		"VERCEL_GIT_COMMIT_SHA": "invalid",
+	} {
+		old := env[key]
+		env[key] = invalid
+		if ok, err := gate(get); ok || err == nil {
+			t.Errorf("accepted unexpected production source for %s", key)
+		}
+		env[key] = old
 	}
 	for key, old := range env {
 		env[key] = ""
