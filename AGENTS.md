@@ -1,5 +1,9 @@
 # down bad API
 
+## CI policy
+
+Wait for the current PR checks before merging. Keep tests read-only on GitHub, pin actions by commit and use disposable data. Never pass production credentials to test jobs. Go verifies modules and runs vet, the race suite against disposable TLS PostgreSQL, a separate worker cycle, preview compilation and six CLI cross-builds. Run `bash scripts/test-postgres.sh` with Docker and OpenSSL 3 from the repo root to reproduce the database checks. The fixture binds to loopback, applies the 001–008 baseline, then exercises the migration ledger and runtime grants. Vercel alone runs live migration checks and deployment.
+
 Read [CONTRIBUTING.md](CONTRIBUTING.md), [HANDOFF.md](HANDOFF.md), the [Go verification guide](docs/go-migration.md) and relevant feature docs before editing.
 
 ## Backend boundaries

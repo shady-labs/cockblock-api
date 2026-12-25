@@ -1,5 +1,9 @@
 # down bad API
 
+## Continuous integration
+
+[GitHub Actions](.github/workflows/ci.yml) runs on pull requests to master, pushes to master and manual runs. Go verifies modules and runs vet, the race suite against disposable TLS PostgreSQL, a separate worker cycle, preview compilation and six CLI cross-builds. Run `bash scripts/test-postgres.sh` with Docker and OpenSSL 3 from the repo root to reproduce the database checks. The fixture binds to loopback, applies the 001–008 baseline, then exercises the migration ledger and runtime grants. Vercel alone runs live migration checks and deployment.
+
 ## Sprint 4 · Developer access
 
 Create a short-lived key in [Developers](https://overline-pilot.vercel.app/app#developers). Start with `monitors:read`. Each key is scoped to one membership, shown once, stored as a digest server-side and individually revocable. Keys expire after 1–365 days. Limits are 25 active keys per workspace, 50 issued per day and 120 authenticated requests per minute per key. Keep credentials out of chat, arguments, source control and CI logs.

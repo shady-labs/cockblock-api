@@ -1,5 +1,9 @@
 # down bad API handoff
 
+## GitHub Actions
+
+[GitHub Actions](.github/workflows/ci.yml) runs on pull requests to master, pushes to master and manual runs. Local vet, race and worker suites passed with fresh TLS PostgreSQL. Preview validation and six CLI checksum checks passed. Check Vercel preview and production migration logs. No SQL changes. Check the current PR and master runs on GitHub. Branch protection remains unchanged.
+
 ## Infrastructure agent split
 
 [Agent PR #2](https://github.com/shady-labs/downbad-agent/pull/2) is merged and [v1.1.1](https://github.com/shady-labs/downbad-agent/releases/tag/v1.1.1) is published. See the [history map](https://github.com/shady-labs/downbad-agent/blob/master/HISTORY.md). Change client code and installer packaging there. This API pins the module in go.mod and go.sum, embeds the installer at compile time and owns enrollment, reporting, retention and revocation. Update the compatibility digest only after reviewing the complete rendered script.
