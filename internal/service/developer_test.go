@@ -11,6 +11,8 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	osexec "os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -116,7 +118,14 @@ func TestDeveloperLifecycle(t *testing.T) {
 		exec("INSERT INTO overline.app_members(user_id,workspace,joined) VALUES($1,$1,$2)", id, now)
 		exec("INSERT INTO overline.app_sessions(token_hash,user_id,workspace,expires) VALUES($1,$2,$2,$3)", hash(session), id, now+(7*24*time.Hour).Milliseconds())
 	}
-	request := func(method, path, session, key, body, from string, status int) string {
+	checkServingRole(t, s)
+	code, expired, foreign := "ovi_"+issue(), "ovi_"+issue(), uuid.NewString()
+	const seedHost = "INSERT INTO overline.servers(workspace,id,name,token_hash,created) VALUES($1,$2,'Fixture',$3,$4)"
+	exec(seedHost, owner, uuid.NewString(), hash(code), now)
+	exec(seedHost, owner, uuid.NewString(), hash(expired), now-3600000)
+	exec(seedHost, other, foreign, hash("ova_"+issue()), now)
+	checkEnrollment(t, s, router, owner, other, code, expired, foreign)
+	request := func(method, path, session, key, body, from string, status int, expected ...string) string {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
@@ -131,6 +140,9 @@ func TestDeveloperLifecycle(t *testing.T) {
 			r.Header.Set("Origin", from)
 		}
 		w := httptest.NewRecorder()
+		for _, slug := range expected {
+			r.Header.Add("X-Downbad-Workspace", slug)
+		}
 		router.ServeHTTP(w, r)
 		if w.Code != status {
 			t.Fatalf("%s %s returned %d want %d", method, path, w.Code, status)
@@ -139,6 +151,19 @@ func TestDeveloperLifecycle(t *testing.T) {
 	}
 	const path = "/app/api/developers"
 	const config = `{"name":"test","scopes":["monitors:read","deployments:write","deployments:read"],"expiresInDays":1}`
+	request("GET", path, first, "", "", origin, 200, owner)
+	request("GET", path, first, "", "", origin, 403, other)
+	request("GET", path, first, "", "", origin, 403, owner, other)
+	request("POST", path, first, "", config, origin, 403, other)
+	switched := owner + "-extra"
+	exec("INSERT INTO overline.workspaces(slug,token_hash,name,created) VALUES($1,$2,$1,$3)", switched, hash(issue()), now)
+	defer exec("DELETE FROM overline.workspaces WHERE slug=$1", switched)
+	exec("INSERT INTO overline.app_members(user_id,workspace,joined) VALUES($1,$2,$3)", owner, switched, now)
+	exec("UPDATE overline.app_sessions SET workspace=$1 WHERE token_hash=$2", switched, hash(first))
+	request("POST", path, first, "", config, origin, 403, owner)
+	request("GET", "/app/api/workspace", first, "", "", origin, 403, owner)
+	exec("UPDATE overline.app_sessions SET workspace=$1 WHERE token_hash=$2", owner, hash(first))
+	exec("DELETE FROM overline.app_members WHERE user_id=$1 AND workspace=$2", owner, switched)
 	request("POST", path, "", "", config, origin, 401)
 	request("POST", path, first, "", config, "https://unexpected.example", 403)
 	request("POST", path, first, "", strings.Replace(config, "monitors:read", "admin:write", 1), origin, 400)
@@ -196,7 +221,45 @@ func TestDeveloperLifecycle(t *testing.T) {
 	request("GET", "/v1/workspace", "", key, "", "", 401)
 	exec("UPDATE overline.developer_keys SET expires=$2 WHERE workspace=$1", owner, now+60000)
 	request("GET", "/v1/workspace", "", key, "", "", 200)
+	// Use the real CLI against the in-process router and an isolated home.
+	server := httptest.NewServer(router)
+	defer server.Close()
+	cli := filepath.Join(t.TempDir(), "downbad")
+	if err := osexec.CommandContext(ctx, "go", "build", "-o", cli, "../../cmd/downbad").Run(); err != nil {
+		t.Fatal(err)
+	}
+	checkCLI := func(token string, want bool) {
+		t.Helper()
+		cmd := osexec.CommandContext(ctx, cli, "monitors", "list", "--json")
+		cmd.Env = []string{"HOME=" + t.TempDir(), "DOWNBAD_URL=" + server.URL, "DOWNBAD_TOKEN=" + token}
+		out, err := cmd.CombinedOutput()
+		text := string(out)
+		if (err == nil) != want || strings.Contains(text, token) || strings.Contains(text, other) || strings.Contains(text, owner) != want {
+			t.Fatal("CLI scope or revocation mismatch")
+		}
+	}
+	defer exec("DELETE FROM overline.monitors WHERE workspace IN ($1,$2)", owner, other)
+	for _, slug := range []string{owner, other} {
+		exec("INSERT INTO overline.monitors(workspace,id,name,kind,target,period,timeout,slow,threshold,published,created,due) VALUES($1,$2,$1,'http','https://example.invalid',120,8,500,2,false,0,123456)", slug, uuid.NewString())
+	}
+	const list = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_monitors","arguments":{}}}`
+	scoped := func(token string) {
+		t.Helper()
+		for _, body := range []string{request("GET", "/v1/monitors", "", token, "", "", 200), request("POST", "/mcp", "", token, list, "", 200)} {
+			if !strings.Contains(body, owner) || strings.Contains(body, other) {
+				t.Fatal("unexpected tenant in monitor list")
+			}
+		}
+		checkCLI(token, true)
+	}
+	scoped(key)
+	if err := json.Unmarshal([]byte(request("POST", path, first, "", config, origin, 201)), &issued); err != nil || issued.Token == key || issued.Token == "" {
+		t.Fatal("rotation failed")
+	}
+	scoped(issued.Token)
 	request("DELETE", path+"/"+id, first, "", "", origin, 204)
 	request("GET", "/v1/workspace", "", key, "", "", 401)
-	request("POST", "/mcp", "", key, "{}", "", 401)
+	request("POST", "/mcp", "", key, list, "", 401)
+	checkCLI(key, false)
+	scoped(issued.Token)
 }

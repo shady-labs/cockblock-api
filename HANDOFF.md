@@ -1,5 +1,11 @@
 # down bad API handoff
 
+## Sprint 4.4 access review
+
+Roll out migration 011 and this API before the browser session changes. Follow the [rehearsal and recovery checklist](docs/release-safeguards.md). The access tests exercise two isolated owners, workspace switching, scoped key rotation, CLI and MCP denial, role separation and concurrent agent claims. See [audit decisions](docs/audit.md) for retention and offboarding.
+
+The [telemetry contract](docs/optional-telemetry.md) is for future opt-in sources. No collectors were enabled. Keep MCP read-only until separate approval tests pass. Check the current deployment logs and retain revision-specific decisions privately.
+
 ## Production source correction
 
 The documentation build for #90 stopped before promotion. Both GitHub URLs resolve to repository ID 1510385126. The guard now requires the current slug `downbad-infra` and rejects the old name. The new fixture reproduced the rejection before the fix. Run TestBuildContext, the race suite and preview validation, then check the production migration count, runtime preflight and worker heartbeat. No migration files, deployment credentials or project names changed.
