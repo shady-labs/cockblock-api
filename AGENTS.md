@@ -4,6 +4,10 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md), [HANDOFF.md](HANDOFF.md), the [Go verif
 
 ## Backend boundaries
 
+- Keep scoped authorization in `internal/service/developer.go`, session-only key issuance in `internal/identity`, and digest storage, auditing and quota checks in PostgreSQL. Deny admin visits, bearer issuance, cross-tenant access and expired or revoked keys. Test these cases against the disposable TLS fixture.
+- Keep MCP in `internal/mcp` on the scoped read callback. Never forward client-supplied paths, targets, credentials, raw errors or messages into tools. Test tool discovery and execution with distinct permissions. Update the OpenAPI operation list, CLI, web guides and [skills](https://github.com/shady-labs/downbad-skills) together when contracts change.
+- Keep `cmd/downbad` on the REST boundary. Preserve validate, plan, dry-run and repeat-apply safety. Test all six OS/CPU builds before a CLI release. The infrastructure agent is separate.
+
 - Use Go 1.25, standard library HTTP and pgx with TLS PostgreSQL on Supabase. Keep the API, worker, native agent, builds, migration runner, provisioning and verification tools in Go. Do not restore Node, npm, Express or SQLite here. React, TypeScript, Zustand, Express and esbuild belong in [the web repo](https://github.com/shady-labs/cockblock).
 - Keep one API executable at `main.go`. Resolve workspace scope before calling `monitorapi.ServeScopedRead`. Keep SQL out of `internal/service` and reuse the radar predicate in `internal/postgres` for both publication and monitor visibility. Run `TestArchitecture` with the root suite.
 - Wire routes in `internal/service`. Keep passkeys, sessions and admin checks in `internal/identity`, workspace operations in `internal/features`, monitor reads in `internal/monitorapi`, public endpoints in `internal/publicapi` and shared storage in `internal/postgres`. Enforce authorization and tenant isolation on the server. Keep public responses explicitly scoped, including the pilot radar allowlist.

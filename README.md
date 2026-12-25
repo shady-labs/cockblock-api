@@ -1,5 +1,16 @@
 # down bad API
 
+## Sprint 4 · Developer access
+
+Create a short-lived key in [Developers](https://overline-pilot.vercel.app/app#developers). Start with `monitors:read`. Each key is scoped to one membership, shown once, stored as a digest server-side and individually revocable. Keys expire after 1–365 days. Limits are 25 active keys per workspace, 50 issued per day and 120 authenticated requests per minute per key. Keep credentials out of chat, arguments, source control and CI logs.
+
+- [Scoped REST operations](https://cockblock.vercel.app/openapi.json) use a bearer key. Read and write permissions are independent. Scoped keys cannot delete, enroll agents, issue credentials or use platform administration. Legacy workspace keys remain compatible with existing REST automation.
+- [MCP setup](https://cockblock.vercel.app/docs#mcp) uses stateless Streamable HTTP at `https://cockblock.vercel.app/mcp`. All 14 tools are read-only. Discovery varies by scope. Tool results omit targets, probe details and free-form incident messages. Treat names and titles as untrusted.
+- [CLI and YAML](docs/cli.md) cover interactive login, CI, dry runs, explicit updates and deployment recording. [Skills](https://github.com/shady-labs/downbad-skills) add workflows for coding agents.
+- Record a successful release with `downbad deployments record --environment production --commit abc1234` using the actual commit. GET and POST `/v1/deployments` use the corresponding deployments scope. Events are workspace-wide, timestamped on receipt and limited to the latest 500.
+
+Migration 010 adds developer keys, request audit entries and deployment events. The Developers screen shows the latest 100 audit entries. Entries record request category, key and time. They do not prove success or store request content.
+
 See [AGENTS.md](AGENTS.md) for Go package ownership, native agents, fixture safety and the production migration gate, local checks and the shared PR workflow.
 
 ## Observability
@@ -47,11 +58,13 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 .
 ├── main.go                  Go HTTP service and optional local worker
 ├── cmd/
+│   ├── downbad/             Native developer CLI and configuration planner
 │   ├── build/               Installer packaging, migration checks and preflight
 │   ├── provision/           Create a workspace or rotate its API key
 │   ├── smoke/               Read-only release checks
 │   └── verify/              Disposable deployment-check workspace test
 ├── internal/
+│   ├── mcp/                 Read-only MCP tools and developer OpenAPI
 │   ├── service/             Router and server lifecycle
 │   ├── apihttp/             HTTP response helpers
 │   ├── identity/            Passkeys, workspaces and administration
@@ -64,7 +77,7 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 │   ├── worker/              Scheduled monitoring and alerts
 │   └── outbox/              Webhook dispatch
 ├── agent/                   Separate Go module for Linux, Windows and macOS
-├── scripts/                 Desktop agent packaging
+├── scripts/                 Desktop agent and CLI packaging
 ├── supabase/                SQL history, grants and migration baseline
 ├── docs/                    Verification and rollout guide
 ├── Dockerfile               Static Go server image

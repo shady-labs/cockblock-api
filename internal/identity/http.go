@@ -138,6 +138,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var workspace object
 		workspace, err = h.workspace(ctx, token)
 		if err == nil {
+			if path == developerPath || strings.HasPrefix(path, developerPath+"/") {
+				err = h.developers(w, r, path, workspace["slug"].(string), workspace["userId"].(string))
+				break
+			}
 			if r.Method == "GET" && path == "/app/api/workspace" {
 				apihttp.JSON(w, 200, workspace)
 				return

@@ -19,6 +19,7 @@ import (
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
 	"github.com/shady-labs/cockblock-api/internal/features"
 	"github.com/shady-labs/cockblock-api/internal/identity"
+	"github.com/shady-labs/cockblock-api/internal/mcp"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 	"github.com/shady-labs/cockblock-api/internal/publicapi"
 	"github.com/shady-labs/cockblock-api/internal/worker"
@@ -95,6 +96,12 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 			w.WriteHeader(204)
 		case r.Method == "POST" && (path == "/v1/agent/report" || path == "/v1/agent/claim"):
 			agent.Serve(w, r, "")
+		case path == "/openapi.json" && r.Method == "GET":
+			mcp.OpenAPI(w, r)
+		case path == "/mcp" && !validMCPOrigin(r.Header.Values("Origin"), origin):
+			failure(w, 403, "Unrecognized MCP origin.")
+		case path == "/mcp" || strings.HasPrefix(path, "/v1/") && developerBearer.MatchString(r.Header.Get("Authorization")):
+			developerRequest(store, w, r, workspace)
 		case strings.HasPrefix(path, "/v1/"):
 			key := bearer.FindStringSubmatch(r.Header.Get("Authorization"))
 			const unauthorized = "A valid workspace API key is required."
