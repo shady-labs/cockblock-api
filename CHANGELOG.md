@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Prepare CLI v1.1.1 with explicit target replacement. Installer scripts continue to use the verified served version during publication.
+- Pin the signed v1.3.1 Docker installer for new Linux installs. Existing reporters keep their credentials and behavior.
+
+- Promote the verified CLI v1.1.1 with explicit target replacement for new installations.
 
 - Protect monitor history during target edits, including CLI plans and legacy clients. Active automatic incidents block replacement.
 - Show delayed checks and partial infrastructure evidence. Order webhook retries and cancel pending automatic deliveries when their subscription is disabled.

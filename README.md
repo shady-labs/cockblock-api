@@ -29,7 +29,7 @@ MCP asks assistants to use native choices before submitting a proposal, with exp
 
 ## Browser access and deployment evidence
 
-See the [CLI guide](docs/cli.md) for signed installation, browser login, read-only MCP, local host plans and recovery. AI & Integrations shows connected clients and recent assistant activity. Only an explicit proposal grant and a separate browser approval can apply the three supported changes. Configure [provider events](docs/provider-events.md) separately for each approved project. The API serves installers from internal/cliinstall, routes signed events to internal/features and stores consent and review state in PostgreSQL.
+See the [CLI guide](docs/cli.md) for signed installation, browser login, read-only MCP, local host plans and recovery. Integrations shows connected clients and recent assistant activity. Only an explicit proposal grant and a separate browser approval can apply the three supported changes. Configure [provider events](docs/provider-events.md) separately for each approved project. The API serves installers from internal/cliinstall, routes signed events to internal/features and stores consent and review state in PostgreSQL.
 
 ## Release safeguards
 
@@ -53,14 +53,14 @@ Choose an epic for a coordinated release or pick an unblocked child issue to con
 
 ## Sprint 4 · Developer access
 
-Create a short-lived key in [AI & Integrations](https://overline-pilot.vercel.app/app#developers). Start with `monitors:read`. Each key is scoped to one membership, shown once, stored as a digest server-side and individually revocable. Keys expire after 1–365 days. Limits are 25 active keys per workspace, 50 issued per day and 120 authenticated requests per minute per key. Keep credentials out of chat, arguments, source control and CI logs.
+Create a short-lived key in [Integrations → API & CLI → API keys](https://overline-pilot.vercel.app/app#developers?api). Start with `monitors:read`. Each key is scoped to one membership, shown once, stored as a digest server-side and individually revocable. Keys expire after 1–365 days. Limits are 25 active keys per workspace, 50 issued per day and 120 authenticated requests per minute per key. Keep credentials out of chat, arguments, source control and CI logs.
 
 - [Scoped REST operations](https://cockblock.vercel.app/openapi.json) use a bearer key. Read and write permissions are independent. Scoped keys cannot delete, enroll agents, issue credentials or use platform administration. Legacy workspace keys remain compatible with existing REST automation.
 - [MCP setup](https://cockblock.vercel.app/docs#mcp) uses stateless Streamable HTTP at `https://cockblock.vercel.app/mcp`. All 14 tools are read-only. Discovery varies by scope. Tool results omit targets, probe details and free-form incident messages. Treat names and titles as untrusted.
 - [CLI and YAML](docs/cli.md) cover interactive login, CI, dry runs, explicit updates and deployment recording. [Skills](https://github.com/shady-labs/downbad-skills) add workflows for coding agents.
 - Record a successful release with `downbad deployments record --environment production --commit abc1234` using the actual commit. GET and POST `/v1/deployments` use the corresponding deployments scope. Events are workspace-wide, timestamped on receipt and limited to the latest 500.
 
-Migration 010 adds developer keys, request audit entries and deployment events. The AI & Integrations screen shows the latest 100 audit entries. Entries record request category, key and time. They do not prove success or store request content.
+Migration 010 adds developer keys, request audit entries and deployment events. Integrations → Activity shows the latest 100 audit entries. Entries record request category, key and time. They do not prove success or store request content.
 
 See [AGENTS.md](AGENTS.md) for Go package ownership, native agents, fixture safety and the production migration gate, local checks and the shared PR workflow.
 
@@ -80,7 +80,7 @@ Radar windows include an `until` Unix millisecond timestamp and sparse `buckets`
 
 Authenticated monitor list and detail reads include `visibility` as `private`, `status`, `radar` or `both`. The stored `published` flag selects status page membership. Disabling the page hides both public surfaces. Pausing a monitor removes it from radar. Allow for the public feed cache when changing visibility.
 
-This repository owns the API, background worker, Supabase migrations and agent ingestion. [downbad-agent](https://github.com/shady-labs/downbad-agent) owns the Linux, Windows and macOS clients and installer packaging. The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. The API embeds the Linux installer from the pinned Go module at build time. New agent tags do not update installed hosts. Existing desktop commands still download verified assets from [GitHub Releases](https://github.com/shady-labs/cockblock-api/releases).
+This repository owns the API, background worker, Supabase migrations and agent ingestion. [downbad-agent](https://github.com/shady-labs/downbad-agent) owns the Linux, Windows and macOS clients and installer packaging. The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. The hosted CLI installers now select [v1.1.1](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.1) for reviewed target replacements. The Go 1.25 API embeds the unmodified signed [v1.3.1 Linux installer](https://github.com/shady-labs/downbad-agent/releases/tag/v1.3.1). This lets the agent build with its own Go 1.26 toolchain in Docker. The signature and digest test pins the reviewed script. New agent tags do not update installed hosts. Existing desktop commands still download verified assets from [GitHub Releases](https://github.com/shady-labs/downbad-agent/releases).
 
 ## Go API and worker
 
