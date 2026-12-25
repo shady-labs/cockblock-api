@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Summarize sprint progress by epic and expand individual tasks on request or when they need attention.
+
 - Align the production migration guard with the current GitHub source, `shady-labs/downbad-infra` on `master`.
 
 - Document [sprint delivery](AGENTS.md#sprint-delivery) with cross-repository epics, dependencies and verification before closing issues.

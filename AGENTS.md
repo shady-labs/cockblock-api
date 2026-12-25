@@ -1,11 +1,22 @@
 # down bad API
 
+## Team updates
+
+- For roadmap questions, lead with the next relevant sprint and its goal. For sprint plans, progress reports and handoffs, summarize each relevant epic once across repositories. Use a short line with the epic link, current outcome or status, and next action. Surface blockers, decisions and failed or skipped checks even in a brief update.
+- Read the underlying issues, dependencies and PRs before reporting progress. Keep the full checklist in GitHub. Skip issue-by-issue lists, IDs and per-repository recaps by default. If live status is unavailable, say what you could verify.
+- Expand only the requested epic when someone asks for a breakdown. For a blocker, assignment or decision, link just the affected tasks and explain what needs attention. Answer a direct issue question directly. Give a full list when explicitly requested.
+- Keep issue references, acceptance evidence and rollout details in PRs and tracking records. Summarizing the work never changes its scope or verification requirements.
+
+Example update for a hypothetical sprint
+
+> **Release safeguards** — Revocation tests passed across all four repos. An independent reviewer still needs to sign off before browser authorization can ship.
+
 ## Sprint delivery
 
 [Sprint epics](https://github.com/orgs/shady-labs/projects/1/views/1) · [All issues](https://github.com/orgs/shady-labs/projects/1/views/2)
 
 1. For a sprint request, filter both views by the Sprint field (for example `sprint:4.5`). Read every epic, its native sub-issues across repositories, acceptance criteria, blocking links and open PRs. Match milestones by title because numbers differ by repository. Flag missing cards or mismatched scope. Leave Later work unscheduled. A single issue request stays scoped to that issue.
-2. List outcomes, owners, release order and blockers. Group compatible epics into one delivery plan. Work on independent tasks in parallel where authorized. Give each contributor a separate branch or worktree and avoid overlapping edits. Agree on shared contracts and fixtures first. Continue unblocked work when a prerequisite is pending.
+2. Track outcomes, owners, release order and blockers in the delivery plan. Group compatible epics into one delivery plan. Work on independent tasks in parallel where authorized. Give each contributor a separate branch or worktree and avoid overlapping edits. Agree on shared contracts and fixtures first. Continue unblocked work when a prerequisite is pending.
 3. Prefer one integrated PR per affected repository per sprint. Separate changes that require independent rollback, publication or review. Link the epic and each covered issue with fully qualified references. Include evidence against each criterion, skipped checks, launch order and rollback instructions. Use plain references for work that needs post-merge verification.
 4. Run each repository's checks and a shared end-to-end scenario using disposable data. Refresh README, HANDOFF and Unreleased before pushing. A sprint request does not override release permissions, current checks, existing protections or publication rules. Ship compatible API changes before dependent clients. Verify each rollout before proceeding and stop dependent releases on regressions.
 5. Move active cards to In Progress. After authorized delivery, record evidence on each completed issue, close it and verify Done on the board. Keep partial work open with an owner and next step. Close the epic only when all children and the integrated outcome are verified. Report PRs, deployed revisions and outstanding work across repositories.
