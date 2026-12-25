@@ -40,5 +40,25 @@ export TEST_ADMIN_URL="postgresql://postgres:$password@$addr/cockblock_go_test"
 export TEST_MIGRATOR_URL="postgresql://overline_migrator:$password@$addr/cockblock_go_test"
 export OVERLINE_GO_TEST_DATABASE_URL="postgresql://overline_runtime:$password@$addr/cockblock_go_test"
 unset OVERLINE_GO_TEST_WORKER_ONLY
+# Optional release rehearsal. Run only with a reviewed local revision.
+if [[ -n ${PREVIOUS_API_REF:-} ]]; then
+  mkdir "$tmp/previous"
+  git archive "$PREVIOUS_API_REF" | tar -x -C "$tmp/previous"
+  (cd "$tmp/previous" && go test -race -count=1 ./cmd/build -run '^TestLedger$')
+  go test -race -count=1 ./internal/service -run '^TestDeveloperLifecycle$'
+  sql <<< "INSERT INTO overline.admin_audit VALUES ('rehearsal','retired','enter','fixture','',1);"
+fi
 go test -race -count=1 -p 1 ./...
+if [[ -n ${PREVIOUS_API_REF:-} ]]; then
+  # Roll back the executable only. Never roll back the schema.
+  (cd "$tmp/previous"
+   go test -race -count=1 -p 1 ./internal/identity ./internal/service -run '^(TestDeveloperLifecycle|TestAccountAndAdminLifecycle)$'
+   OVERLINE_GO_TEST_WORKER_ONLY=1 go test -race -count=1 ./internal/worker -run '^TestScheduledCycle$')
+  sql <<'SQL'
+DO $$ BEGIN
+ IF NOT EXISTS (SELECT FROM overline.admin_audit WHERE id='rehearsal' AND actor='retired' AND decision='allow')
+ THEN RAISE EXCEPTION 'lost historical audit'; END IF;
+END $$;
+SQL
+fi
 OVERLINE_GO_TEST_WORKER_ONLY=1 go test -race -count=1 -v ./internal/worker

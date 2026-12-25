@@ -138,6 +138,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var workspace object
 		workspace, err = h.workspace(ctx, token)
 		if err == nil {
+			// A tab can outlive a change to the workspace selected by its cookie.
+			// Always derive scope from the session. Older clients omit the assertion.
+			if expected := r.Header.Values("X-Downbad-Workspace"); len(expected) != 0 && (len(expected) != 1 || expected[0] != workspace["slug"]) {
+				err = fail(403, "Workspace changed. Reload before continuing.")
+				break
+			}
 			if path == developerPath || strings.HasPrefix(path, developerPath+"/") {
 				err = h.developers(w, r, path, workspace["slug"].(string), workspace["userId"].(string))
 				break

@@ -270,6 +270,37 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 	request(userToken, "/app/api/workspace", nil, 401)
 	request(ownerToken, manage, object{"action": "restore", "target": subject}, 200)
 	request(userToken, "/app/api/workspace", nil, 401)
+	// Offboarding removes the account, never the audit identity. An expired
+	// row remains in storage but no longer appears on the admin dashboard.
+	request(userToken, "/admin/overview", nil, 403)
+	exec("DELETE FROM overline.app_users WHERE id=$1", subject)
+	mockSecret := "fixture-" + opaque()
+	request(ownerToken, manage, object{"action": "grant-admin", "target": owner, "reason": mockSecret}, 403)
+	exec("INSERT INTO overline.admin_audit(id,actor,action,target,detail,created) VALUES($1,$2,'enter',$3,'',$4)", uuid.NewString(), subject, "expired-fixture", stamp-91*24*60*60*1000)
+	view := request(ownerToken, "/admin/overview", nil, 200)
+	if strings.Contains(view.Body.String(), mockSecret) || strings.Contains(view.Body.String(), entry["id"].(string)) || strings.Contains(view.Body.String(), "expired-fixture") {
+		t.Fatal("restricted audit data in overview")
+	}
+	seenAllowed, seenDenied, seenVisit := false, false, false
+	for _, raw := range parse(view)["audit"].([]any) {
+		row := raw.(object)
+		switch {
+		case row["actor"] == owner && row["action"] == "revoke-admin" && row["target"] == subject:
+			seenAllowed = row["decision"] == "allow" && row["outcome"] == "applied"
+		case row["actor"] == subject && row["action"] == "revoke-admin" && row["target"] == owner:
+			seenDenied = row["handle"] == nil && row["decision"] == "deny" && row["outcome"] == "rejected"
+		case row["actor"] == owner && row["action"] == "workspace request" && row["workspace"] == subject:
+			seenVisit = row["outcome"] == "authorized" && row["decision"] == "allow"
+		}
+	}
+	if !seenAllowed || !seenDenied || !seenVisit {
+		t.Fatal("missing decision after offboarding", seenAllowed, seenDenied, seenVisit)
+	}
+	var retained, restricted bool
+	if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT FROM overline.admin_audit WHERE actor=$1 AND target='expired-fixture'),
+		NOT has_table_privilege('overline.admin_audit','UPDATE,DELETE,TRUNCATE')`, subject).Scan(&retained, &restricted); err != nil || !retained || !restricted {
+		t.Fatal("unexpected audit retention or runtime privileges", err)
+	}
 	request(ownerToken, "/app/auth/sign-out", object{}, 204)
 	request(ownerToken, "/app/api/workspace", nil, 401)
 }

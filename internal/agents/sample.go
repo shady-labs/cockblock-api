@@ -41,8 +41,18 @@ func (v *validator) integer(value any, field string, min, max int64) int64 {
 	return int64(x)
 }
 
+// Do not echo an unknown key. A sender may have placed private data in it.
+func (v *validator) fields(data object, allowed ...string) {
+	for key := range data {
+		if !slices.Contains(allowed, key) {
+			v.fail("Unsupported report field.")
+			return
+		}
+	}
+}
 func (v *validator) services(value any) object {
 	raw, _ := value.(object)
+	v.fields(raw, "docker", "config", "containers", "checks")
 	containers, ok := raw["containers"].([]any)
 	checks, valid := raw["checks"].([]any)
 	if !ok || !valid || len(containers) > 50 || len(checks) > 8 {
@@ -54,11 +64,13 @@ func (v *validator) services(value any) object {
 	inventory := make([]object, len(containers))
 	for i, entry := range containers {
 		c, _ := entry.(object)
+		v.fields(c, "name", "state", "health")
 		inventory[i] = object{"name": v.text(c["name"], "container name", 128), "state": v.text(c["state"], "container state", 24), "health": v.choice(c["health"], "health", "healthy", "unhealthy", "starting", "none")}
 	}
 	results := make([]object, len(checks))
 	for i, entry := range checks {
 		c, _ := entry.(object)
+		v.fields(c, "name", "type", "up", "latency", "code")
 		name := v.text(c["name"], "check name", 48)
 		typ := v.choice(c["type"], "protocol", "http", "https", "tcp")
 		up, ok := c["up"].(bool)
@@ -80,6 +92,7 @@ func (v *validator) services(value any) object {
 func sample(b object) (object, error) {
 	const safe = 1<<53 - 1
 	v := validator{}
+	v.fields(b, "os", "services", "cpu", "memory", "memoryUsed", "disk", "diskUsed", "rx", "tx", "uptime", "cores", "kernel", "arch")
 	os := b["os"]
 	if os == nil {
 		os = "linux"
@@ -97,5 +110,8 @@ func sample(b object) (object, error) {
 	if x, ok := b["services"]; ok {
 		result["services"] = v.services(x)
 	}
-	return result, v.err
+	if v.err != nil {
+		return nil, v.err
+	}
+	return result, nil
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Check dashboard workspace assertions, restrict report fields, record administrative decisions and rehearse a prior API against migration 011. Document consent for future optional telemetry.
+
 - Summarize sprint progress by epic and expand individual tasks on request or when they need attention.
 
 - Align the production migration guard with the current GitHub source, `shady-labs/downbad-infra` on `master`.

@@ -1,5 +1,9 @@
 # down bad API
 
+## Release safeguards
+
+See the [cross-repository release checklist](docs/release-safeguards.md), [admin audit semantics](docs/audit.md) and [optional telemetry policy](docs/optional-telemetry.md). Dashboard callers can assert the current workspace using X-Downbad-Workspace. A mismatch returns 403. Older clients may omit the header and always use the session scope.
+
 ## Production source
 
 The build checks for GitHub repository `shady-labs/downbad-infra` on `master`. The Vercel project name and Go module path remain unchanged. Review the source guard and its tests before any future repository rename.

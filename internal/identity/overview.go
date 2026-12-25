@@ -34,8 +34,14 @@ var overviewQueries = []struct {
         FROM overline.servers ORDER BY workspace,name`, false},
 	{"deliveries", `SELECT workspace,event,state,attempts,created
         FROM overline.outbox ORDER BY created DESC LIMIT 50`, false},
-	{"audit", `SELECT a.action,a.target,a.detail,a.created,u.handle
-        FROM overline.admin_audit a LEFT JOIN overline.app_users u ON u.id=a.actor ORDER BY a.created DESC LIMIT 100`, false},
+	{"audit", `SELECT a.actor,a.action,a.target,a.detail,a.created,u.handle,a.decision,
+        CASE WHEN a.action IN ('policy','enter','exit','workspace request')
+          AND a.target NOT IN ('unknown','platform') THEN a.target END AS workspace,
+        CASE WHEN a.decision='deny' THEN 'rejected'
+             WHEN a.action='workspace request' THEN 'authorized'
+             ELSE 'applied' END AS outcome
+        FROM overline.admin_audit a LEFT JOIN overline.app_users u ON u.id=a.actor
+        WHERE a.created >= $1::bigint - 7776000000 ORDER BY a.created DESC,a.id LIMIT 100`, true},
 	{"settings", `SELECT
         (SELECT value FROM overline.runtime WHERE key='worker') AS heartbeat,
         (SELECT value FROM overline.runtime WHERE key='account_limit') AS capacity`, false},
