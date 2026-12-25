@@ -1,5 +1,9 @@
 # down bad API handoff
 
+## Production source correction
+
+The documentation build for #90 stopped before promotion. Both GitHub URLs resolve to repository ID 1510385126. The guard now requires the current slug `downbad-infra` and rejects the old name. The new fixture reproduced the rejection before the fix. Run TestBuildContext, the race suite and preview validation, then check the production migration count, runtime preflight and worker heartbeat. No migration files, deployment credentials or project names changed.
+
 ## Sprint handoff
 
 Go vet, race suite and preview build passed locally. Database integration and the worker fixture run in CI. No SQL or runtime code changed. Check the current PR and master runs for final results.
