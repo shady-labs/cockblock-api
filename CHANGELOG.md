@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Prepare CLI v1.1.1 with explicit target replacement. Installer scripts continue to use the verified served version during publication.
+
 - Protect monitor history during target edits, including CLI plans and legacy clients. Active automatic incidents block replacement.
 - Show delayed checks and partial infrastructure evidence. Order webhook retries and cancel pending automatic deliveries when their subscription is disabled.
 - Track completed worker cycles and processing delays in the administrator overview.

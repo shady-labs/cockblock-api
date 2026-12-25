@@ -8,6 +8,10 @@
 - If a machine never registers, wait for the expired setup action in Infrastructure. Confirm the workspace, exact server ID and name before clearing the unused installation. A fresh setup requires new approval. Never delete a reporting machine to repair its connection.
 
 
+### CLI releases
+
+[VERSION](internal/cliinstall/VERSION) selects the next CLI build. [SERVED_VERSION](internal/cliinstall/SERVED_VERSION) controls both hosted installers and their availability checks. Only promote a version after [release verification](docs/cli.md#verified-installation-and-recovery). Existing installations never update automatically.
+
 ## Assistant approvals
 
 MCP asks assistants to use native choices before submitting a proposal, with explicit chat consent when choices are unavailable. The person who connected the assistant still reviews changes in the browser.

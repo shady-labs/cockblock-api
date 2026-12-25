@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-//go:embed VERSION
+//go:embed SERVED_VERSION
 var version string
 
 //go:embed install.sh
@@ -46,8 +46,8 @@ func Serve(w http.ResponseWriter, r *http.Request) {
 		defer resp.Body.Close()
 		if resp.StatusCode != 302 && resp.StatusCode != 200 {
 			w.WriteHeader(503)
-			return
 		}
+		return
 	}
 	w.Write([]byte(strings.ReplaceAll(script, "@VERSION@", tag)))
 }
