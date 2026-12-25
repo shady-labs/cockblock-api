@@ -1,5 +1,13 @@
 # down bad API handoff
 
+## Sprint 4 · Developer platform
+
+Deploy this PR first. The Vercel production build applies 010_developer_access.sql and checks runtime grants. Keep the existing scheduler, passkey origin and agent installer. Verify the production SHA, migration name, runtime preflight, installer, status and health beyond 90 seconds before completing rollout. Revert the deployment for a runtime regression. Keep applied SQL and use forward migrations.
+
+Go vet, race tests, disposable TLS PostgreSQL ledger, tenant and permission tests, separate worker tests, installer syntax and Vercel preview build passed locally. The official MCP SDK exercised all 14 tools, restricted discovery, redaction and revocation. The CLI applied four local changes, then planned zero. Six CLI binaries cross-built. Release and hosted checks pending at PR creation. Publish cli-v1.0.0 with checksums and coordinate the web and skills repos.
+
+CLI login requires manual entry of the browser-issued key at the hidden prompt. No automatic OAuth grant. Keep hosted MCP read-only. Deployment events are explicitly recorded. Private checks stay with the infrastructure agent. See [CLI reference](docs/cli.md).
+
 ## Sprint 3.5 · Observability
 
 Release this API before the web change. The guarded production build applies 009_server_metrics.sql. Verify the applied list, runtime privileges, status history and worker health beyond 90 seconds. Production promotion is pending at PR creation. Rollback restores the previous binary and leaves the additive table intact. Keep the release ledger. Existing agents need no reinstall. Numeric history starts with new reports. The live inventory cache is unchanged.

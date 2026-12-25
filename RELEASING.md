@@ -6,7 +6,7 @@ Vercel builds merges into `master` for production in `team-shady/cockblock-api`.
 
 The pilot role and production secrets are configured. Run the one-time setup only for a new environment.
 
-Add the next file under `supabase/migrations/`, starting with `009_short_description.sql`. Keep numbers contiguous and applied files immutable. Leave transaction control to the runner. Use backward-compatible SQL so the previous API can run during deployment. Grant only the runtime privileges needed for new objects. Run `go test -race ./...` before pushing. Preview builds validate file names and the frozen baseline without connecting to production.
+Add the next file under `supabase/migrations/`, starting with `011_short_description.sql`. Keep numbers contiguous and applied files immutable. Leave transaction control to the runner. Use backward-compatible SQL so the previous API can run during deployment. Grant only the runtime privileges needed for new objects. Run `go test -race ./...` before pushing. Preview builds validate file names and the frozen baseline without connecting to production.
 
 On every production Git build, `cmd/build` checks repository, branch and deployment context. It uses the TLS session pooler on port 5432, acquires a transaction lock, checks the schema and verifies the hashes in `overline_release.applied`. Files 001–008 are already installed. Only pending SQL runs. A failure stops the build. A subsequent Vercel failure or application rollback cannot undo a committed migration. Fix forward with another file. Never run a second migration pipeline alongside this one.
 

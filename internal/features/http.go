@@ -107,6 +107,8 @@ func Serve(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, workspace
 		q.tx = tx
 		var err error
 		switch resource {
+		case "deployments":
+			response, err = q.deployments()
 		case "monitors":
 			response, err = q.monitors()
 		case "status-page":

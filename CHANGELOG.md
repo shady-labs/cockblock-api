@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add scoped developer access, audit events, deployment history, the down bad CLI, monitoring as code, OpenAPI and 14 read-only MCP tools. Migration 010 is additive.
+
 - Add monitor latency percentiles, public uptime windows and server history with bounded raw, five-minute, hourly and daily retention in migration 009.
 
 - Add hourly, six-hour and daily radar history with per-interval latency, availability and worst state.
