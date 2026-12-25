@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- MCP asks assistants to use native choices before submitting a proposal, with explicit chat consent when choices are unavailable. The person who connected the assistant still reviews changes in the browser.
+
 - Allow one browser-approved machine enrollment and verify the first report without a developer key.
 
 - Add browser grants, scoped proposal review and 30-day redacted activity, signed CLI installation, local host plan export and verified GitHub and Vercel deployment events.

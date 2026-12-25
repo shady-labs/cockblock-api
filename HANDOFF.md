@@ -1,5 +1,9 @@
 # down bad API handoff
 
+## Assistant approvals
+
+MCP initialization and propose_change describe the consent boundary. TestSession checks the negotiation contract. No new scopes, mutations or migrations. Reconnect clients to refresh instructions. Revert the instruction change to roll back. Verify native choices and chat fallback separately in the target client. Automated tests check the instructions, not the rendering in third-party clients.
+
 ## Machine enrollment
 
 Deploy the API first. Migration 013 extends device_requests without granting machine access to developer_keys. Confirm the migration and runtime preflight on production before shipping the interface, then check worker health after 90 seconds. The client must never treat ticket exchange as proof of reporting. Check the exact server, workspace and membership, and keep registration serialized against manual additions. No binary release. Roll back the UI first, then the API if needed. Leave applied SQL in place.
