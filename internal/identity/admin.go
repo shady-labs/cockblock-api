@@ -113,8 +113,7 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 		case match != nil:
 			operation := ""
 			if api && r.Method != "GET" {
-				suffix := strings.TrimPrefix(match[2], "/api")
-				operation = r.Method + " " + suffix[:min(120, len(suffix))]
+				operation = visitOperation(r.Method, match[2])
 			}
 			tenant, err = actor.visit(ctx, tx, match[1], operation)
 			if err != nil {
@@ -130,6 +129,12 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 		return err
 	})
 	if err != nil {
+		var problem *failure
+		if errors.As(err, &problem) && (problem.status == 401 || problem.status == 403) {
+			if auditErr := h.auditDenial(ctx, token, input, match != nil); auditErr != nil {
+				return auditErr
+			}
+		}
 		return err
 	}
 	if api {
