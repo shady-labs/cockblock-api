@@ -1,5 +1,17 @@
 # down bad API handoff
 
+## Sprint handoff
+
+Go vet, race suite and preview build passed locally. Database integration and the worker fixture run in CI. No SQL or runtime code changed. Check the current PR and master runs for final results.
+
+[Sprint epics](https://github.com/orgs/shady-labs/projects/1/views/1) · [All issues](https://github.com/orgs/shady-labs/projects/1/views/2) · [Delivery procedure](AGENTS.md#sprint-delivery)
+
+The roadmap groups existing issues under cross-repository epics. The two performance epics belong to Sprint 5.5. Start with [Sprint 4.4](https://github.com/orgs/shady-labs/projects/1/views/3) for hardening and [Sprint 4.5](https://github.com/orgs/shady-labs/projects/1/views/4) for onboarding. The independent release decision in shady-labs/downbad-infra#25 gates browser authorization. Check live blockers before starting.
+
+At each handoff record the sprint, epics, active PRs and owners, verified revisions, checks run or skipped, remaining dependencies and the next safe release step. This change only documents coordination. No sprint features or releases are included.
+
+Agree on the API contract and migration order with consumers. Test old clients against the new API and run database and worker tests with disposable fixtures. After an authorized rollout verify migration records, health and the worker heartbeat beyond 90 seconds. Correct committed schema changes with a forward migration.
+
 ## GitHub Actions
 
 [GitHub Actions](.github/workflows/ci.yml) runs on pull requests to master, pushes to master and manual runs. Local vet, race and worker suites passed with fresh TLS PostgreSQL. Preview validation and six CLI checksum checks passed. Check Vercel preview and production migration logs. No SQL changes. Check the current PR and master runs on GitHub. Branch protection remains unchanged.
