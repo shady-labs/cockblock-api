@@ -56,7 +56,7 @@ func parseKey(data []byte) (keyRequest, error) {
 }
 
 const developerPath = "/app/api/developers"
-const keyFields = `id,name,scopes,created,expires,last_used AS "lastUsed",revoked`
+const keyFields = `id,name,client,scopes,created,expires,last_used AS "lastUsed",revoked`
 
 func collect(ctx context.Context, tx pgx.Tx, query string, slug string) ([]object, error) {
 	rows, err := tx.Query(ctx, query, slug)
@@ -84,6 +84,18 @@ func developerOverview(ctx context.Context, tx pgx.Tx, slug string) (object, err
 
 // Session-only route. Admin visits and bearer keys must never mint credentials.
 func (h *handler) developers(w http.ResponseWriter, r *http.Request, path, slug, user string) error {
+	if len(r.Header.Values("Authorization")) > 0 {
+		return signedOut
+	}
+	if strings.HasPrefix(path, developerPath+"/requests/") {
+		return h.consent(w, r, strings.TrimPrefix(path, developerPath+"/requests/"), slug, user)
+	}
+	if path == developerPath+"/activity" && r.Method == "GET" {
+		return h.activity(w, r, slug, user)
+	}
+	if strings.HasPrefix(path, developerPath+"/plans/") {
+		return h.review(w, r, strings.TrimPrefix(path, developerPath+"/plans/"), slug, user)
+	}
 	var input keyRequest
 	var id string
 	switch {
@@ -130,26 +142,8 @@ func (h *handler) developers(w http.ResponseWriter, r *http.Request, path, slug,
 			status = 204
 			return postgres.AuditDeveloper(ctx, tx, slug, id, "Key revoked", now)
 		}
-		// Serialize issuance for this workspace before counting the daily and active limits.
-		var owner string
-		err := tx.QueryRow(ctx, "SELECT m.user_id FROM overline.workspaces w JOIN overline.app_members m ON m.workspace=w.slug WHERE w.slug=$1 AND m.user_id=$2 FOR UPDATE OF w,m", slug, user).Scan(&owner)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return signedOut
-		}
-		if err != nil {
+		if err := checkIssuance(ctx, tx, slug, user, now); err != nil {
 			return err
-		}
-		var active, recent int
-		err = tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE revoked IS NULL AND expires>$2),
-   count(*) FILTER (WHERE created>$3) FROM overline.developer_keys WHERE workspace=$1`, slug, now, now-86400000).Scan(&active, &recent)
-		if err != nil {
-			return err
-		}
-		if active >= 25 {
-			return fail(409, "Revoke a key before creating more than 25 active keys.")
-		}
-		if recent >= 50 {
-			return fail(429, "A workspace may issue 50 keys per day.")
 		}
 		token := "dbk_" + opaque()
 		id = uuid.NewString()
@@ -171,5 +165,30 @@ func (h *handler) developers(w http.ResponseWriter, r *http.Request, path, slug,
 		return err
 	}
 	apihttp.DashboardJSON(w, status, body)
+	return nil
+}
+
+func checkIssuance(ctx context.Context, tx pgx.Tx, slug, user string, now int64) error {
+	// Serialize issuance for this workspace before counting the daily and active limits.
+	var owner string
+	err := tx.QueryRow(ctx, "SELECT m.user_id FROM overline.workspaces w JOIN overline.app_members m ON m.workspace=w.slug JOIN overline.app_users u ON u.id=m.user_id WHERE w.slug=$1 AND m.user_id=$2 AND NOT u.suspended FOR UPDATE OF w,m", slug, user).Scan(&owner)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return signedOut
+	}
+	if err != nil {
+		return err
+	}
+	var active, recent int
+	err = tx.QueryRow(ctx, `SELECT count(*) FILTER (WHERE revoked IS NULL AND expires>$2),
+   count(*) FILTER (WHERE created>$3) FROM overline.developer_keys WHERE workspace=$1`, slug, now, now-86400000).Scan(&active, &recent)
+	if err != nil {
+		return err
+	}
+	if active >= 25 {
+		return fail(409, "Revoke a key before creating more than 25 active keys.")
+	}
+	if recent >= 50 {
+		return fail(429, "A workspace may issue 50 keys per day.")
+	}
 	return nil
 }

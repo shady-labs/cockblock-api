@@ -105,6 +105,17 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
    has_table_privilege('overline.servers','UPDATE') AND
    has_table_privilege('overline.server_metrics','SELECT') AND has_table_privilege('overline.server_metrics','INSERT') AND
    has_table_privilege('overline.server_metrics','UPDATE') AND has_table_privilege('overline.server_metrics','DELETE') AND
+   has_table_privilege('overline.device_requests','SELECT') AND
+   has_table_privilege('overline.device_requests','INSERT') AND
+   has_table_privilege('overline.device_requests','DELETE') AND
+   has_table_privilege('overline.device_requests','UPDATE') AND
+   has_table_privilege('overline.assistant_events','SELECT') AND
+   has_table_privilege('overline.assistant_events','INSERT') AND
+   has_table_privilege('overline.assistant_events','DELETE') AND
+   has_table_privilege('overline.assistant_plans','SELECT') AND
+   has_table_privilege('overline.assistant_plans','INSERT') AND
+   has_table_privilege('overline.assistant_plans','DELETE') AND
+   has_table_privilege('overline.assistant_plans','UPDATE') AND
    has_table_privilege('overline.developer_keys','SELECT') AND
    has_table_privilege('overline.developer_keys','INSERT') AND
    has_table_privilege('overline.developer_keys','UPDATE') AND

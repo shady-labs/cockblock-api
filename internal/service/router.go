@@ -73,6 +73,10 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 	routes := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.EscapedPath()
 		switch {
+		case path == "/hooks/deployments/github" || path == "/hooks/deployments/vercel":
+			features.ProviderHook(w, r, pool)
+		case path == "/v1/authorization/start" || path == "/v1/authorization/poll":
+			identity.Device(w, r, pool)
 		case path == "/v1/radar" && r.Method == "GET":
 			radar(w, r)
 		case strings.HasPrefix(path, "/app/") || path == "/admin" || strings.HasPrefix(path, "/admin/"):

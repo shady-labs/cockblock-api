@@ -45,8 +45,8 @@ if [[ -n ${PREVIOUS_API_REF:-} ]]; then
   mkdir "$tmp/previous"
   git archive "$PREVIOUS_API_REF" | tar -x -C "$tmp/previous"
   (cd "$tmp/previous" && go test -race -count=1 ./cmd/build -run '^TestLedger$')
-  go test -race -count=1 ./internal/service -run '^TestDeveloperLifecycle$'
-  sql <<< "INSERT INTO overline.admin_audit VALUES ('rehearsal','retired','enter','fixture','',1);"
+  (cd "$tmp/previous" && go test -race -count=1 ./internal/service -run '^TestDeveloperLifecycle$')
+  sql <<< "INSERT INTO overline.admin_audit(id,actor,action,target,detail,created) VALUES ('rehearsal','retired','enter','fixture','',1);"
 fi
 go test -race -count=1 -p 1 ./...
 if [[ -n ${PREVIOUS_API_REF:-} ]]; then

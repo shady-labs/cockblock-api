@@ -194,6 +194,18 @@ func (w *Worker) prune(ctx context.Context, workspace string, now time.Time) err
 	if err := postgres.PruneMetrics(ctx, w.pool, workspace, now.UnixMilli()); err != nil {
 		return err
 	}
+	cutoff := now.Add(-30 * 24 * time.Hour).UnixMilli()
+	for _, query := range []string{
+		"DELETE FROM overline.assistant_events WHERE workspace=$1 AND created<$2",
+		"DELETE FROM overline.assistant_plans WHERE workspace=$1 AND expires<$2",
+	} {
+		if _, err := w.pool.Exec(ctx, query, workspace, cutoff); err != nil {
+			return err
+		}
+	}
+	if _, err := w.pool.Exec(ctx, "DELETE FROM overline.device_requests WHERE expires<=$1", now.UnixMilli()); err != nil {
+		return err
+	}
 	_, err := w.pool.Exec(ctx, "DELETE FROM overline.checks WHERE workspace=$1 AND time<$2", workspace, now.Add(-90*24*time.Hour).UnixMilli())
 	if err != nil {
 		return err

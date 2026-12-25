@@ -1,5 +1,11 @@
 # down bad API handoff
 
+## Sprint 4.5 · rollout
+
+Apply migration 012 with the guarded API deployment. Verify the ledger, runtime preflight, health and a second worker heartbeat after 90 seconds. Keep agent v1.1.1 pinned. Release the CLI via [keyless publication](docs/cli.md#verified-installation-and-recovery) after master CI. Ship the compatible Developers UI before setting DOWNBAD_MCP_APPROVALS=1 and redeploying. Default grants stay read-only. Disable the flag and redeploy on regression. Roll back the executable separately from schema fixes. Use a forward migration only.
+
+Disposable TLS PostgreSQL, previous API compatibility, worker, six CLI builds, signed webhook fixtures and virtual-passkey browser rehearsal passed locally. Independent review cleared scoped proposals after the gateway fix. Check Windows installer CI and the public attestation before announcing downloads. No live provider bindings are included. Follow [operator setup](docs/provider-events.md). Confirm release evidence on the linked PRs.
+
 ## Sprint 4.4 access review
 
 Roll out migration 011 and this API before the browser session changes. Follow the [rehearsal and recovery checklist](docs/release-safeguards.md). The access tests exercise two isolated owners, workspace switching, scoped key rotation, CLI and MCP denial, role separation and concurrent agent claims. See [audit decisions](docs/audit.md) for retention and offboarding.

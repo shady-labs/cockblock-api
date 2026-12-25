@@ -121,9 +121,19 @@ func (c *client) reconcile(cfg config, apply bool) (any, error) {
 			changes = append(changes, change{"PATCH", "/v1/status-page", patch, patch})
 		}
 	}
+	hosts, err := c.hostChanges(cfg.Servers)
+	if err != nil {
+		return nil, err
+	}
+	changes = append(changes, hosts...)
 	if apply {
 		for i, item := range changes {
-			if _, err = c.request(item.Method, item.Path, item.body); err != nil {
+			if item.Method == "EXPORT" {
+				err = exportPlan(item.Path, item.body["plan"].([]byte))
+			} else {
+				_, err = c.request(item.Method, item.Path, item.body)
+			}
+			if err != nil {
 				return nil, fmt.Errorf("%d of %d changes confirmed. Review the workspace and plan again: %w", i, len(changes), err)
 			}
 		}

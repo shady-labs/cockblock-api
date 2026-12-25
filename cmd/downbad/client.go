@@ -43,7 +43,7 @@ func apiOrigin() (string, error) {
 	return value, nil
 }
 
-var developerKey = regexp.MustCompile(`^dbk_[a-zA-Z0-9_-]{43}$`)
+var developerKey = regexp.MustCompile(`^db[ak]_[a-zA-Z0-9_-]{43}$`)
 
 func credentialPath() (string, error) {
 	dir, err := os.UserConfigDir()
@@ -53,13 +53,14 @@ func credentialPath() (string, error) {
 	return filepath.Join(dir, "downbad", "credentials"), nil
 }
 
-func (c *client) loadKey() error {
+func (c *client) loadKey() error { return c.loadCredential("") }
+func (c *client) loadCredential(suffix string) error {
 	if c.token == "" {
 		path, err := credentialPath()
 		if err != nil {
 			return err
 		}
-		data, err := os.ReadFile(path)
+		data, err := os.ReadFile(path + suffix)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
@@ -83,19 +84,7 @@ func (c *client) login() (any, error) {
 	}
 	link := c.origin + "/app#developers"
 	fmt.Fprintln(os.Stderr, "Create a scoped developer key at", link)
-	var opener *exec.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		opener = exec.Command("open", link)
-	case "windows":
-		opener = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", link)
-	default:
-		opener = exec.Command("xdg-open", link)
-	}
-	// Headless machines can use the printed link.
-	if opener.Start() == nil {
-		go opener.Wait()
-	}
+	openBrowser(link)
 	fmt.Fprint(os.Stderr, "Developer key (hidden): ")
 	raw, err := term.ReadPassword(int(os.Stdin.Fd()))
 	fmt.Fprintln(os.Stderr)
@@ -110,28 +99,31 @@ func (c *client) login() (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	return workspace, c.saveCredential("")
+}
+func (c *client) saveCredential(suffix string) error {
 	path, err := credentialPath()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	dir := filepath.Dir(path)
 	if err = os.MkdirAll(dir, 0700); err != nil {
-		return nil, err
+		return err
 	}
 	f, err := os.CreateTemp(dir, "login-*")
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer os.Remove(f.Name())
 	_, err = io.WriteString(f, c.origin+"\n"+c.token)
 	closeErr := f.Close()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if closeErr != nil {
-		return nil, closeErr
+		return closeErr
 	}
-	return workspace, os.Rename(f.Name(), path)
+	return os.Rename(f.Name(), path+suffix)
 }
 
 var transport = &http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -151,7 +143,7 @@ func (c *client) request(method, path string, body object) (object, error) {
 	if err != nil {
 		return nil, err
 	}
-	if path != "/health" {
+	if path != "/health" && path != "/v1/authorization/start" && path != "/v1/authorization/poll" {
 		if err = c.loadKey(); err != nil {
 			return nil, err
 		}
@@ -202,4 +194,20 @@ func (c *client) list(path string) ([]object, error) {
 		items = append(items, item)
 	}
 	return items, nil
+}
+
+func openBrowser(link string) {
+	var opener *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		opener = exec.Command("open", link)
+	case "windows":
+		opener = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", link)
+	default:
+		opener = exec.Command("xdg-open", link)
+	}
+	// Headless machines can use the printed link.
+	if opener.Start() == nil {
+		go opener.Wait()
+	}
 }

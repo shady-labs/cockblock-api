@@ -9,6 +9,8 @@ import (
 // The developer API excludes browser, installer, worker and privileged routes.
 // Prefix a field with * for required, + for integer and ? for boolean.
 var operations = []struct{ method, path, scope, summary, query, body string }{
+	{"post", "/v1/authorization/start", "", "Start a five-minute CLI or MCP device login without a bearer key", "", "*client *access"},
+	{"post", "/v1/authorization/poll", "", "Exchange an approved device request once", "", "*client *id *verifier"},
 	{"get", "/health", "", "Check API and worker", "", ""},
 	{"get", "/v1/radar", "", "Read the public feed", "", ""},
 	{"get", "/v1/workspace", "workspace", "Verify current workspace", "", ""},

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add browser grants, scoped proposal review and 30-day redacted activity, signed CLI installation, local host plan export and verified GitHub and Vercel deployment events.
+
 - Check dashboard workspace assertions, restrict report fields, record administrative decisions and rehearse a prior API against migration 011. Document consent for future optional telemetry.
 
 - Summarize sprint progress by epic and expand individual tasks on request or when they need attention.

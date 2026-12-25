@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
+	"github.com/shady-labs/cockblock-api/internal/cliinstall"
 	"github.com/shady-labs/cockblock-api/internal/mcp"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 	"github.com/shady-labs/cockblock-api/internal/worker"
@@ -102,6 +103,10 @@ func run(logger *slog.Logger) error {
 	}
 	server := &http.Server{
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.EscapedPath() == "/cli/install.sh" || r.URL.EscapedPath() == "/cli/install.ps1" {
+				cliinstall.Serve(w, r)
+				return
+			}
 			if r.URL.EscapedPath() == "/install.sh" && r.Method == "GET" {
 				apihttp.Text(w, 200, script)
 				return
