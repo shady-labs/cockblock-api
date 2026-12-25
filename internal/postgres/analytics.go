@@ -28,7 +28,7 @@ func (r reader) Analytics(ctx context.Context, id, span string) (any, error) {
  round(avg(latency)) AS latency,CASE WHEN bool_or(state='down') THEN 'down'
  WHEN bool_or(state='degraded') THEN 'degraded' ELSE 'operational' END AS state
  FROM readings GROUP BY slot)
- SELECT json_build_object('until',$3::bigint,'width',$5::bigint,'slots',$4::int,'total',count(*),
+ SELECT json_build_object('until',$3::bigint,'since',min(time),'observed',max(time),'width',$5::bigint,'slots',$4::int,'total',count(*),
  'passing',count(*) FILTER (WHERE state!='down'),'average',round(avg(latency)),
  'min',min(latency),'max',max(latency),'p95',percentile_disc(0.95) WITHIN GROUP(ORDER BY latency),
  'p99',percentile_disc(0.99) WITHIN GROUP(ORDER BY latency),

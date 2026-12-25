@@ -83,9 +83,16 @@ func pollMachine(ctx context.Context, tx pgx.Tx, in deviceInput, slug, server st
 	}
 	switch m.stage() {
 	case "reported", "failed":
-		return object{"state": m.stage()}, nil
+		if m.stage() == "reported" {
+			return object{"state": "reported", "enrollmentState": "active"}, nil
+		}
+		return object{"state": "failed", "enrollmentState": "failed"}, nil
 	default:
-		return object{"state": "waiting"}, nil
+		state := "unclaimed"
+		if m.claimed {
+			state = "claimed"
+		}
+		return object{"state": "waiting", "enrollmentState": state}, nil
 	}
 }
 
@@ -114,6 +121,18 @@ func (h *handler) machineProgress(ctx context.Context, id, slug, user string, no
 		out["serverId"] = *server
 	} else if m.progress != "failed" {
 		out["stage"] = "approved"
+	}
+	switch {
+	case m.progress == "failed":
+		out["enrollmentState"] = "failed"
+	case server == nil:
+		out["enrollmentState"] = "pending"
+	case m.reported:
+		out["enrollmentState"] = "active"
+	case m.claimed:
+		out["enrollmentState"] = "claimed"
+	default:
+		out["enrollmentState"] = "unclaimed"
 	}
 	return out, nil
 }

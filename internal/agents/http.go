@@ -64,7 +64,7 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string) error
 				return denied
 			}
 			token := newKey("ova_")
-			tag, err := s.Pool.Exec(ctx, "UPDATE overline.servers SET token_hash=$1 WHERE token_hash=$2 AND created>=$3", hash(token), hash(code[1]), time.Now().Add(-15*time.Minute).UnixMilli())
+			tag, err := s.Pool.Exec(ctx, "UPDATE overline.servers SET token_hash=$1,enrollment_digest=NULL WHERE token_hash=$2 AND created>=$3", hash(token), hash(code[1]), time.Now().Add(-15*time.Minute).UnixMilli())
 			if err != nil {
 				return err
 			}
@@ -112,6 +112,14 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string) error
 					return err
 				}
 				data["time"] = now
+				if svc, ok := data["services"].(object); ok {
+					if age, ok := svc["dockerAgeSeconds"].(int64); ok {
+						svc["dockerObservedAt"] = now - age*1000
+					}
+					if svc["checksComplete"] == true {
+						svc["checksObservedAt"] = now
+					}
+				}
 				raw, err := json.Marshal(append(history, data))
 				if err != nil {
 					return err
@@ -142,20 +150,50 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string) error
 		apihttp.JSON(w, 200, result)
 		return nil
 	}
+	if strings.HasSuffix(path, "/recover") && r.Method == "POST" {
+		match := serverID.FindStringSubmatch(strings.TrimSuffix(path, "/recover"))
+		if match == nil {
+			return missing
+		}
+		body, e := features.Body(r)
+		if e != nil {
+			return e
+		}
+		name, e := features.Text(body["expectedName"], "name", 64, false)
+		if e != nil {
+			return e
+		}
+		tag, err := s.Pool.Exec(ctx, `DELETE FROM overline.servers WHERE workspace=$1 AND id=$2 AND name=$3 AND enrollment_digest=token_hash
+AND created<$4 AND jsonb_array_length(history)=0`, slug, match[1], name, time.Now().Add(-15*time.Minute).UnixMilli())
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return &features.Error{Status: 409, Message: "Only an expired unclaimed install can be cleared. Refresh Infrastructure."}
+		}
+		apihttp.JSON(w, 204, nil)
+		return nil
+	}
 	if path == "/v1/servers" && r.Method == "GET" {
-		rows, err := s.Pool.Query(ctx, "SELECT id,name,history FROM overline.servers WHERE workspace=$1 ORDER BY created,id", slug)
+		rows, err := s.Pool.Query(ctx, `SELECT id,name,history,created,CASE
+ WHEN jsonb_array_length(history)>0 THEN 'active'
+ WHEN enrollment_digest=token_hash AND created<$2 THEN 'expired'
+ WHEN EXISTS(SELECT FROM overline.device_requests d WHERE d.workspace=s.workspace AND d.server_id=s.id AND d.machine_progress='failed') THEN 'failed'
+ WHEN enrollment_digest=token_hash THEN 'unclaimed'
+ ELSE 'claimed' END FROM overline.servers s WHERE workspace=$1 ORDER BY created,id`, slug, time.Now().Add(-15*time.Minute).UnixMilli())
 		if err != nil {
 			return err
 		}
 		now := time.Now().UnixMilli()
 		items, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (object, error) {
-			var id, name string
+			var id, name, enrollment string
+			var created int64
 			var history []json.RawMessage
-			if err := row.Scan(&id, &name, &history); err != nil {
+			if err := row.Scan(&id, &name, &history, &created, &enrollment); err != nil {
 				return nil, err
 			}
 			state, err := serverState(history, now)
-			return object{"id": id, "name": name, "history": history, "state": state}, err
+			return object{"id": id, "name": name, "history": history, "state": state, "enrollmentState": enrollment, "createdAt": created}, err
 		})
 		if err != nil {
 			return err

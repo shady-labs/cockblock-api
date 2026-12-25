@@ -23,7 +23,7 @@ func (h *handler) workspace(ctx context.Context, token string) (object, error) {
 	}
 	var tenant object
 	err := h.pool.QueryRow(ctx, `SELECT jsonb_build_object('userId',u.id,'userName',u.name,'slug',w.slug,'name',w.name,
- 'selfServe',w.self_serve,'admin',EXISTS(SELECT 1 FROM overline.platform_admins a WHERE a.user_id=u.id))
+ 'selfServe',w.self_serve,'monitorLimit',coalesce(w.monitor_limit,case when w.self_serve then 3 else 100 end),'hookLimit',coalesce(w.hook_limit,case when w.self_serve then 3 else 25 end),'serverLimit',w.server_limit,'agentSignup',w.agent_signup,'webhookSignup',w.webhook_signup,'admin',EXISTS(SELECT 1 FROM overline.platform_admins a WHERE a.user_id=u.id))
  FROM overline.app_sessions s JOIN overline.workspaces w ON s.workspace=w.slug
  JOIN overline.app_users u ON u.id=s.user_id AND NOT u.suspended
  WHERE s.token_hash=$1 AND s.expires>$2`, digest(token), time.Now().UnixMilli()).Scan(&tenant)
@@ -185,8 +185,8 @@ func (h *handler) createAccount(ctx context.Context, user account, cred *webauth
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `INSERT INTO overline.app_passkeys(id,user_id,public_key,counter,transports)
-   VALUES($1,$2,$3,$4,$5)`, base64.RawURLEncoding.EncodeToString(cred.ID), user.ID, cred.PublicKey, int64(cred.Authenticator.SignCount), string(raw))
+		_, err = tx.Exec(ctx, `INSERT INTO overline.app_passkeys(id,user_id,public_key,counter,transports,created)
+   VALUES($1,$2,$3,$4,$5,$6)`, base64.RawURLEncoding.EncodeToString(cred.ID), user.ID, cred.PublicKey, int64(cred.Authenticator.SignCount), string(raw), now)
 		if err != nil {
 			return err
 		}

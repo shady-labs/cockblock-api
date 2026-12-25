@@ -217,6 +217,8 @@ func (h *handler) auth(w http.ResponseWriter, r *http.Request, token, path strin
 		return err
 	}
 	switch path {
+	case "/app/auth/passkeys/list", "/app/auth/passkeys/options", "/app/auth/passkeys/register", "/app/auth/passkeys/verify":
+		return h.backup(w, r, token, strings.TrimPrefix(path, "/app/auth/passkeys/"), data)
 	case "/app/auth/sign-out":
 		if token != "" {
 			if _, err = h.pool.Exec(ctx, "DELETE FROM overline.app_sessions WHERE token_hash=$1", digest(token)); err != nil {

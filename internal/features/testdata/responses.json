@@ -73,6 +73,7 @@
         "paused": true,
         "published": true,
         "recentChecks": [],
+        "freshness": "paused",
         "slowMs": 0,
         "status": "paused",
         "target": "https://example.org/",
@@ -149,6 +150,7 @@
     "items": [
       {
         "id": "$component",
+        "freshness": "manual",
         "name": "Checkout",
         "state": "maintenance"
       }
@@ -157,6 +159,9 @@
       {
         "id": "$api",
         "name": "A",
+        "checkedAt": null,
+        "intervalSeconds": 60,
+        "freshness": "pending",
         "state": "pending"
       }
     ]

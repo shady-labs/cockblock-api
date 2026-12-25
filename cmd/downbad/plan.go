@@ -1,8 +1,11 @@
 package main
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"maps"
+	"net/url"
 	"os"
 	"strings"
 
@@ -17,6 +20,24 @@ type change struct {
 	body     object
 }
 
+func safeTarget(v any) string {
+	s, _ := v.(string)
+	if u, e := url.Parse(s); e == nil && u.Host != "" {
+		fingerprint := sha256.Sum256([]byte(s))
+		return fmt.Sprintf("%s://%s/… [%x]", u.Scheme, u.Host, fingerprint[:4])
+	}
+	if strings.ContainsAny(s, "/?#@") {
+		return "[redacted]"
+	}
+	return s
+}
+func previewTarget(body object) object {
+	preview := maps.Clone(body)
+	if target, ok := body["target"]; ok {
+		preview["target"] = safeTarget(target)
+	}
+	return preview
+}
 func diff(current, wanted object) object {
 	patch := object{}
 	for key, v := range wanted {
@@ -69,7 +90,7 @@ func (c *client) reconcile(cfg config, apply bool) (any, error) {
 				if m.ID != "" {
 					return nil, fmt.Errorf("unknown monitor ID for %q", m.Name)
 				}
-				changes = append(changes, change{"POST", "/v1/monitors", wanted, wanted})
+				changes = append(changes, change{"POST", "/v1/monitors", previewTarget(wanted), wanted})
 				continue
 			}
 			if match["type"] != wanted["type"] {
@@ -80,7 +101,22 @@ func (c *client) reconcile(cfg config, apply bool) (any, error) {
 				if m.ID == "" {
 					return nil, fmt.Errorf("existing monitor %q differs. Set its id explicitly to manage updates", m.Name)
 				}
-				changes = append(changes, change{"PATCH", "/v1/monitors/" + m.ID, patch, patch})
+				preview := previewTarget(patch)
+				if _, ok := patch["target"]; ok {
+					preview["previousTarget"] = safeTarget(match["target"])
+					preview["impact"] = "Replaces the target and erases checks. Blocked during automatic incidents. Create another monitor to keep history."
+					confirmed := m.ReplaceFrom != "" && m.ReplaceFrom == match["target"]
+					preview["confirmed"] = confirmed
+					if apply && match["freshness"] == nil {
+						return nil, errors.New("API does not advertise safe replacement. Upgrade the API or create a separate monitor")
+					}
+					if apply && !confirmed {
+						return nil, errors.New("target replacement needs replace_from matching the current target. Create a separate monitor to keep history")
+					}
+					patch["expectedTarget"] = match["target"]
+					patch["replaceTarget"] = confirmed
+				}
+				changes = append(changes, change{"PATCH", "/v1/monitors/" + m.ID, preview, patch})
 			}
 		}
 	}

@@ -26,7 +26,7 @@ func checkDesktop(t *testing.T, request assistantRequest, exec func(string, ...a
 		request("POST", start, "", "", body, "", 400)
 	}
 
-	for _, mode := range []string{"service-first", "duplicate", "report-first", "install-failed"} {
+	for _, mode := range []string{"service-first", "duplicate", "report-first", "install-failed", "lost-reply"} {
 		var login struct {
 			ID, Verifier, Code string
 			Desktop            bool
@@ -88,6 +88,26 @@ func checkDesktop(t *testing.T, request assistantRequest, exec func(string, ...a
 			t.Fatal("missing install ticket")
 		}
 		stage("installing")
+		if mode == "lost-reply" {
+			if !strings.Contains(poll("", 200), "unclaimed") {
+				t.Fatal("lost ticket needs manual recovery")
+			}
+			var row struct{ ServerID string }
+			if json.Unmarshal([]byte(request("GET", path, first, "", "", origin, 200, owner)), &row) != nil || row.ServerID == "" {
+				t.Fatal("missing original server")
+			}
+			recoverPath := "/app/api/servers/" + row.ServerID + "/recover"
+			body := `{"expectedName":"test-desktop"}`
+			request("POST", recoverPath, first, "", body, origin, 409, owner)
+			exec("UPDATE overline.servers SET created=0 WHERE workspace=$1 AND id=$2", owner, row.ServerID)
+			request("POST", recoverPath, second, "", body, origin, 409, other)
+			request("POST", recoverPath, first, "", `{"expectedName":"changed"}`, origin, 409, owner)
+			request("POST", recoverPath, first, "", body, origin, 204, owner)
+			request("POST", recoverPath, first, "", body, origin, 409, owner)
+			request("POST", "/v1/agent/claim", "", ticket.Install, "", "", 401)
+			exec("DELETE FROM overline.device_requests WHERE id=$1", login.ID)
+			continue
+		}
 		poll("running", 409)
 		poll("reported", 400)
 		if mode == "install-failed" {

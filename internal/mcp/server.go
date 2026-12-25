@@ -20,7 +20,7 @@ type tool struct{ name, scope, path, description string }
 
 var tools = []tool{
 	{"get_workspace_health", "", "workspace", "Workspace identity with current monitor and server states when authorized."},
-	{"list_monitors", "monitors", "monitors", "Monitor names, IDs, states and last check times."},
+	{"list_monitors", "monitors", "monitors", "Monitor names, IDs, states, freshness and last check times. A stale reading is historical evidence only."},
 	{"get_monitor_history", "monitors", "monitors/{id}/analytics", "Uptime and latency percentiles by interval. Empty intervals have no data."},
 	{"list_checks", "monitors", "monitors/{id}/checks", "Most recent 50 checks without target or response detail."},
 	{"list_incidents", "incidents", "incidents", "Incident metadata and state changes. Free text messages are omitted."},
@@ -29,8 +29,8 @@ var tools = []tool{
 	{"list_components", "status", "status-page/components", "Manual and monitor-linked components."},
 	{"list_servers", "servers", "servers", "Server states and most recent resource sample."},
 	{"get_server_metrics", "servers", "servers/{id}/history", "Bucket sums and peaks in order CPU %, memory %, disk %, receive kB/s, transmit kB/s. Divide sums by count for averages."},
-	{"list_containers", "servers", "servers", "Latest Docker container states by server."},
-	{"list_private_checks", "servers", "servers", "Latest private check states without destinations."},
+	{"list_containers", "servers", "servers", "Docker inventory and observation quality. Treat stale rows as historical and absent quality fields as unknown. Incomplete inventories cannot confirm recovery."},
+	{"list_private_checks", "servers", "servers", "Last private check states and collector quality without destinations. Unknown or incomplete observations cannot confirm recovery."},
 	{"list_deliveries", "alerts", "deliveries", "Recent alert delivery outcomes without destinations."},
 	{"list_deployments", "deployments", "deployments", "Compare commit timestamps with checks. Timing alone cannot prove causation."},
 }

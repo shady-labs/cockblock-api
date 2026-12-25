@@ -35,12 +35,13 @@ type config struct {
 }
 
 type monitor struct {
-	ID        string `yaml:"id"`
-	Name      string `yaml:"name"`
-	URL       string `yaml:"url"`
-	TCP       string `yaml:"tcp"`
-	Interval  string `yaml:"interval"`
-	Published *bool  `yaml:"published"`
+	ReplaceFrom string `yaml:"replace_from"`
+	ID          string `yaml:"id"`
+	Name        string `yaml:"name"`
+	URL         string `yaml:"url"`
+	TCP         string `yaml:"tcp"`
+	Interval    string `yaml:"interval"`
+	Published   *bool  `yaml:"published"`
 }
 
 type page struct {

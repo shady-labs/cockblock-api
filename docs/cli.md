@@ -12,6 +12,25 @@ downbad status --json
 
 For a local build run `go build -o /tmp/downbad ./cmd/downbad` in the API repo. Release maintainers can run `sh scripts/build-cli.sh /tmp/downbad-release` with a fresh destination for Linux, macOS and Windows on amd64 and arm64. The output includes SHA256SUMS. Verify the checksums before running a downloaded binary.
 
+## Replacing a target
+
+Create a separate monitor with a unique name to keep previous checks. Editing an existing URL or TCP host in place clears its checks. An unresolved automatic incident prevents replacement. Unrelated edits such as changing the name or interval keep history.
+
+With a CLI built from this revision, run `downbad plan` or `downbad apply --dry-run` first. The plan shows the old and new hosts with short URL fingerprints and hides the paths and query parameters. Confirm only if discarding the check history is intended. For example, after reviewing the current canonical target, configure the matching ID and old value.
+
+```yaml
+version: 1
+monitors:
+  - id: 11111111-2222-4333-8444-555555555555
+    name: Website
+    url: https://new.example.com/
+    replace_from: https://old.example.com/
+```
+
+Use `downbad apply --yes` once, verify the next plan is empty and remove `replace_from`. Never put credentials or sensitive targets in configuration. Older binaries cannot use this option. Use the updated interface or create a separate monitor. A CLI release requires separate authorization.
+
+The REST equivalent is a PATCH to `/v1/monitors/{id}` with `target`, `replaceTarget: true` and the exact previous `expectedTarget`. HTTP 409 means that confirmation was missing, the target changed or there is an unresolved automatic incident. Read the latest monitor before trying again.
+
 ## Sign in
 
 Run `downbad login` to open [AI & Integrations](https://overline-pilot.vercel.app/app#developers). A headless host prints the same link. Sign in, choose one workspace, review permissions, then enter the eight-character code from your own terminal. Never enter a code sent by someone else. A request lasts five minutes. Denied or expired requests require a fresh login.

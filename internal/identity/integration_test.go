@@ -201,6 +201,7 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		slug := session["workspace"].(object)["slug"]
 		defer exec("DELETE FROM overline.workspaces WHERE slug=$1", slug)
 		defer exec("DELETE FROM overline.app_users WHERE handle=$1", "pk"+prefix)
+		defer exec("DELETE FROM overline.admin_audit WHERE actor IN (SELECT id FROM overline.app_users WHERE handle=$1)", "pk"+prefix)
 		for _, status := range []int{401, 200} {
 			login := request("", "/app/auth/login/options", object{}, 200)
 			c := client("get", parse(login))
@@ -219,6 +220,58 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 			request("", "/app/auth/login/verify", body, status, cookie)
 			request("", "/app/auth/login/verify", body, 400, cookie)
 		}
+		token := created.Result().Cookies()[0].Value
+		const backup = "/app/auth/passkeys/"
+		request("", backup+"list", object{}, 401)
+		request(token, backup+"delete", object{}, 404)
+		cancelled := request(token, backup+"options", object{}, 200)
+		proof := request(token, backup+"options", object{}, 200, cancelled.Result().Cookies()[0])
+		request(token, backup+"register", object{}, 400, cancelled.Result().Cookies()[0])
+		request(userToken, backup+"register", object{}, 400, proof.Result().Cookies()[0])
+		assertion := func(options object, count byte) object {
+			c := client("get", options)
+			hash := sha256.Sum256(c)
+			flags := append(rp[:], 5, 0, 0, 0, count)
+			signed := sha256.Sum256(append(flags, hash[:]...))
+			sig, e := ecdsa.SignASN1(rand.Reader, key, signed[:])
+			if e != nil {
+				t.Fatal(e)
+			}
+			return credential(object{"clientDataJSON": encode(c), "authenticatorData": encode(flags), "signature": encode(sig), "userHandle": user})
+		}
+		reg := request(token, backup+"register", assertion(parse(proof), 2), 200, proof.Result().Cookies()[0])
+		request(token, backup+"register", object{}, 400, proof.Result().Cookies()[0])
+		options := parse(reg)
+		if options["authenticatorSelection"].(object)["userVerification"] != "required" || len(options["excludeCredentials"].([]any)) != 1 {
+			t.Fatal("missing exclusion")
+		}
+		key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rand.Read(id)
+		cose, e = cbor.Marshal(map[int]any{1: 2, 3: -7, -1: 1, -2: key.X.FillBytes(make([]byte, 32)), -3: key.Y.FillBytes(make([]byte, 32))})
+		if e != nil {
+			t.Fatal(e)
+		}
+		auth = append(rp[:], 0x45, 0, 0, 0, 0)
+		auth = append(auth, make([]byte, 16)...)
+		auth = append(auth, 0, 32)
+		auth = append(auth, id...)
+		auth = append(auth, cose...)
+		att, e = cbor.Marshal(object{"fmt": "none", "attStmt": object{}, "authData": auth})
+		if e != nil {
+			t.Fatal(e)
+		}
+		request(token, backup+"verify", credential(object{"clientDataJSON": encode(client("create", options)), "attestationObject": encode(att)}), 200, reg.Result().Cookies()[0])
+		request(token, backup+"verify", object{}, 400, reg.Result().Cookies()[0])
+		if len(parse(request(token, backup+"list", object{}, 200))["passkeys"].([]any)) != 2 {
+			t.Fatal("missing backup")
+		}
+		login := request("", "/app/auth/login/options", object{}, 200)
+		request("", "/app/auth/login/verify", assertion(parse(login), 1), 200, login.Result().Cookies()[0])
+		exec("UPDATE overline.app_sessions SET expires=0 WHERE token_hash=$1", digest(token))
+		request(token, backup+"options", object{}, 401)
 	})
 	request(ownerToken, "/app/auth/workspace/select", object{"slug": subject}, 404)
 	request(ownerToken, "/app/auth/workspace/link", object{"key": workspaceToken}, 200)

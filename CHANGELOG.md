@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Protect monitor history during target edits, including CLI plans and legacy clients. Active automatic incidents block replacement.
+- Show delayed checks and partial infrastructure evidence. Order webhook retries and cancel pending automatic deliveries when their subscription is disabled.
+- Track completed worker cycles and processing delays in the administrator overview.
+- Allow signed-in users to add a backup passkey with fresh verification and clear only expired, unclaimed machine registrations.
+
+
 - Desktop enrollment can verify the local machine without typing a code. The approving user can track installation through the first report. Code-based enrollment remains available for headless hosts and older clients.
 
 - MCP asks assistants to use native choices before submitting a proposal, with explicit chat consent when choices are unavailable. The person who connected the assistant still reviews changes in the browser.

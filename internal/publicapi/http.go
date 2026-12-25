@@ -35,13 +35,16 @@ type Snapshot struct {
 }
 
 type Component struct {
-	ID      string          `json:"id"`
-	Name    string          `json:"name"`
-	State   string          `json:"state"`
-	Uptime  *float64        `json:"uptime"`
-	Windows json.RawMessage `json:"windows,omitempty"`
-	Daily   json.RawMessage `json:"daily,omitempty"`
-	Source  string          `json:"source,omitempty"`
+	Freshness       string          `json:"freshness,omitempty"`
+	CheckedAt       *int64          `json:"checkedAt,omitempty"`
+	IntervalSeconds *int            `json:"intervalSeconds,omitempty"`
+	ID              string          `json:"id"`
+	Name            string          `json:"name"`
+	State           string          `json:"state"`
+	Uptime          *float64        `json:"uptime"`
+	Windows         json.RawMessage `json:"windows,omitempty"`
+	Daily           json.RawMessage `json:"daily,omitempty"`
+	Source          string          `json:"source,omitempty"`
 }
 
 type Incident struct {

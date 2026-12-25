@@ -134,5 +134,21 @@ func TestOutboxClaimsAcrossConnections(t *testing.T) {
 	if state != "delivered" || attempts != 2 {
 		t.Fatalf("retry completion = %s (%d attempts)", state, attempts)
 	}
+	for _, statement := range []string{
+		`INSERT INTO overline.outbox(workspace,id,subscription,event,payload,due,created) VALUES($1,'cancel','sub','down','{}',0,0),($1,'manual','sub','test','{}',0,0)`,
+		`UPDATE overline.subscriptions SET enabled=false WHERE workspace=$1`,
+		`UPDATE overline.subscriptions SET enabled=true WHERE workspace=$1`,
+	} {
+		if _, err := store.pool.Exec(ctx, statement, workspace); err != nil {
+			t.Fatal(err)
+		}
+	}
+	items, err = store.ClaimDeliveries(ctx, workspace, clock, 2)
+	if err != nil || len(items) != 1 || items[0].ID != "manual" {
+		t.Fatal("disabled deliveries were not cancelled", err)
+	}
+	if err := store.pool.QueryRow(ctx, "SELECT state FROM overline.outbox WHERE workspace=$1 AND id='cancel'", workspace).Scan(&state); err != nil || state != "cancelled" {
+		t.Fatal("missing cancellation receipt", err)
+	}
 
 }

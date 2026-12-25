@@ -133,6 +133,9 @@ func Device(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 		}
 		out = object{"state": state}
 		if state == "pending" {
+			if in.Client == "machine" {
+				out["enrollmentState"] = "pending"
+			}
 			return nil
 		}
 		if in.Client == "machine" && state == "approve" {
@@ -164,7 +167,7 @@ func Device(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 				return missing
 			}
 			_, err = tx.Exec(ctx, "UPDATE overline.device_requests SET server_id=$2,expires=$3,ticket_hash=$4 WHERE id=$1", in.ID, sid, now+900000, digest(code))
-			out = object{"state": "install", "install": code}
+			out = object{"state": "install", "install": code, "enrollmentState": "unclaimed"}
 			return err
 		}
 		if _, err = tx.Exec(ctx, "DELETE FROM overline.device_requests WHERE id=$1", in.ID); err != nil {
