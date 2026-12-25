@@ -109,6 +109,8 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
    has_table_privilege('overline.device_requests','INSERT') AND
    has_table_privilege('overline.device_requests','DELETE') AND
    has_table_privilege('overline.device_requests','UPDATE') AND
+   has_column_privilege('overline.device_requests','callback_port','SELECT') AND
+   has_column_privilege('overline.device_requests','machine_progress','UPDATE') AND
    has_table_privilege('overline.assistant_events','SELECT') AND
    has_table_privilege('overline.assistant_events','INSERT') AND
    has_table_privilege('overline.assistant_events','DELETE') AND

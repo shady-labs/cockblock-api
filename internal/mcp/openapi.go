@@ -9,8 +9,8 @@ import (
 // The developer API excludes browser, installer, worker and privileged routes.
 // Prefix a field with * for required, + for integer and ? for boolean.
 var operations = []struct{ method, path, scope, summary, query, body string }{
-	{"post", "/v1/authorization/start", "", "Start a five-minute CLI or MCP device login without a bearer key", "", "*client *access"},
-	{"post", "/v1/authorization/poll", "", "Exchange an approved device request once", "", "*client *id *verifier"},
+	{"post", "/v1/authorization/start", "", "Start a five-minute CLI, MCP or machine request. Desktop machines include both port and challenge.", "", "*client *access name platform +port challenge"},
+	{"post", "/v1/authorization/poll", "", "Exchange a grant once or track machine enrollment", "", "*client *id *verifier progress"},
 	{"get", "/health", "", "Check API and worker", "", ""},
 	{"get", "/v1/radar", "", "Read the public feed", "", ""},
 	{"get", "/v1/workspace", "workspace", "Verify current workspace", "", ""},
@@ -50,6 +50,12 @@ func field(s string) (string, object) {
 	name := strings.TrimLeft(s, "*+?")
 	schema := object{"type": t}
 	switch name {
+	case "port":
+		schema["minimum"], schema["maximum"] = 1024, 65535
+	case "challenge":
+		schema["pattern"] = "^[a-zA-Z0-9_-]{43}$"
+	case "progress":
+		schema["enum"] = []string{"running", "failed"}
 	case "range":
 		schema["enum"] = spans
 	case "commit":
