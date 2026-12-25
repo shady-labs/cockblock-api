@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Restore GitHub Actions checks on pull requests and master.
+
 - Serve the same Linux installer from the pinned downbad-agent v1.1.1 module. Client development and future releases move to [downbad-agent](https://github.com/shady-labs/downbad-agent). Existing installs continue unchanged.
 
 - Add scoped developer access, audit events, deployment history, the down bad CLI, monitoring as code, OpenAPI and 14 read-only MCP tools. Migration 010 is additive.

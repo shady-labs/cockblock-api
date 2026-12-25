@@ -12,6 +12,8 @@ The PostgreSQL HTTP service and worker share a bounded pgx pool and the existing
 
 ## Verification
 
+For a complete disposable database run use `bash scripts/test-postgres.sh` with Docker and OpenSSL 3. The manual setup below is for debugging individual packages.
+
 Use Go 1.25. Run from the backend root. The SQL tests skip when their connection settings are absent.
 
 ~~~sh
