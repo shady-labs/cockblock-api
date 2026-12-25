@@ -17,9 +17,6 @@ Use Go 1.25. Run from the backend root. The SQL tests skip when their connection
 ~~~sh
 go vet ./...
 go test -race -count=1 -p 1 ./...
-go -C agent vet ./...
-go -C agent test -race -count=1 ./...
-sh -n agent/install.sh
 VERCEL_ENV=preview VERCEL_OUTPUT_FILE=/tmp/cockblock-api-go go run -buildvcs=false ./cmd/build
 ~~~
 
@@ -33,6 +30,6 @@ The suite checks 39 normalized feature responses and status codes, passkey regis
 
 ## Deployment and rollback
 
-The Vercel Go build compiles the Linux server and embeds the allowlisted agent installer. `go run -buildvcs=false ./cmd/build` runs the existing guarded migration hook after compilation. Production runs the compiled server with `--check-runtime` to verify the configured origin, verified TLS and role privileges without starting a worker or modifying data. Any failure blocks promotion. A preview without an isolated database serves discovery and the installer and returns 503 for database routes. Never copy production credentials into a preview.
+The Vercel Go build compiles the Linux server and embeds the allowlisted installer from the tagged [agent module](https://github.com/shady-labs/downbad-agent). Run `go mod verify` and compare the served /install.sh with the reviewed release. Exercise claim and report tests against the local fixture before deployment. `go run -buildvcs=false ./cmd/build` runs the existing guarded migration hook after compilation. Production runs the compiled server with `--check-runtime` to verify the configured origin, verified TLS and role privileges without starting a worker or modifying data. Any failure blocks promotion. A preview without an isolated database serves discovery and the installer and returns 503 for database routes. Never copy production credentials into a preview.
 
 Keep a single Supabase Cron posting to the same protected endpoint every 30 seconds. Do not set `OVERLINE_LOCAL_WORKER` on Vercel. Verify the preview build and installer, then check the production Git SHA, migration log, runtime preflight, signed-out session, admin redirect, public status feed and health over at least 90 seconds. For a regression restore the previous ready API deployment using Vercel rollback. Preserve the existing database, pilot router and scheduler. See [release instructions](../RELEASING.md).

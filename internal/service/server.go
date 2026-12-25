@@ -15,12 +15,13 @@ import (
 	"github.com/shady-labs/cockblock-api/internal/mcp"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 	"github.com/shady-labs/cockblock-api/internal/worker"
+	installer "github.com/shady-labs/downbad-agent"
 )
 
 func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	script, err := Installer()
+	script, err := installer.Linux()
 	if err != nil {
 		return err
 	}
