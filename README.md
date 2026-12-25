@@ -92,6 +92,10 @@ PORT=4388 OVERLINE_LOCAL_WORKER=1 go run .
 
 PORT defaults to 4390. Polling is opt-in. On Vercel the existing Supabase schedule calls the protected tick endpoint. The Vercel build records source provenance through the deployment SHA and works without a Git checkout. See the [Go verification guide](docs/go-migration.md), [handoff](HANDOFF.md) and [release guide](RELEASING.md).
 
+### Dependency maintenance
+
+[Dependabot](.github/dependabot.yml) groups monthly Go updates. Patches remain eligible for all three modules with deferred minor upgrades. Review the URL parser import migration, WebAuthn API changes and terminal library toolchain requirement separately. Revisit these exceptions at each monthly review and when changing the Go baseline. See [the handoff](HANDOFF.md#go-dependency-maintenance) for removal criteria.
+
 ## Local operations
 
 Use a dedicated TLS PostgreSQL database with the [required schema and grants](DEPLOY.md). Local SQLite support has been retired. Existing database files are left untouched and are never imported automatically. Export the settings in .env.example in your shell. Keep secrets out of source control.

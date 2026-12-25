@@ -1,5 +1,15 @@
 # down bad API handoff
 
+## Go dependency maintenance
+
+[The updater](https://github.com/shady-labs/downbad-infra/actions/runs/51856478126) hit a module path mismatch. [The grouped build](https://github.com/shady-labs/downbad-infra/actions/runs/51856608144) independently failed compiling passkey code. The configuration change leaves go.mod, go.sum, production code and the monthly schedule unchanged. Remove each minor update exception as its prerequisite clears.
+
+- Move the URL parser import and module together to github.com/nationallibraryofnorway/whatwg-url. Upstream retracted v0.7.0. The available v0.8 and v0.9 releases require Go 1.27. Test URL normalization and target validation before migrating.
+- WebAuthn v0.18.2 needs Go 1.26 and a reviewed passkey integration change. Rehearse sign-in, backup registration and cancellation with disposable accounts.
+- x/term v0.46.0 needs Go 1.26. Check native CLI builds and installers after a compatible toolchain is approved.
+
+A disposable Go 1.25.12 checkout passed vet and tests with CBOR v2.10.0 and pgx v5.13.0 together. After the configuration lands, verify a fresh Dependabot run and inspect the regenerated diff before considering upgrades. Reverting the configuration restores the previous update policy.
+
 ## Sprint 4.7 · Verified installer promotion
 
 [Data integrity](https://github.com/shady-labs/downbad-infra/issues/98) promotes [CLI v1.1.1](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.1) after the signed manifest, master commit and six binaries were checked. The release candidate stays unchanged. Verify GET and HEAD for both hosted CLI installers after deployment. To undo the CLI promotion alone, restore SERVED_VERSION to v1.1.0. Existing CLI installations do not auto-update.

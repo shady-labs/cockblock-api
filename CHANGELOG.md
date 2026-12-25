@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep compatible Go updates moving while URL parser, WebAuthn and x/term minor upgrades await separate review.
+
 - Pin the signed v1.3.1 Docker installer for new Linux installs. Existing reporters keep their credentials and behavior.
 
 - Promote the verified CLI v1.1.1 with explicit target replacement for new installations.
