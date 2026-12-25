@@ -1,5 +1,9 @@
 # down bad API
 
+## Sprint 4.6 machine connections
+
+Keep browser consent in `internal/identity` and agent registration, claim and ingestion in `internal/agents`. Preserve manual and headless enrollment. A local proof confirms the machine only. Always require a signed-in user to approve the workspace. Grant only `agent:enroll`, keep progress visible only to its issuer in that workspace, and test both orderings of local startup and first telemetry. Never include approval secrets in URLs, logs, assistant prompts or fixtures copied from real sessions.
+
 ## Sprint 4.5 boundaries
 
 Retain browser grant isolation and the read-only MCP default. Route all proposal decisions through the original issuer in Developers. Rehearse approval, replay, cancellation, expiry and revocation on disposable accounts. Never configure live provider bindings from a fixture. Test shell and Windows installers and verify provenance against the release workflow and master. Only dispatch a public CLI release with explicit authorization.

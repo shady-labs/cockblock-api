@@ -1,5 +1,13 @@
 # down bad API handoff
 
+## Sprint 4.6 · Browser-first machine enrollment
+
+The API accepts a desktop challenge and port, verifies the user-approved proof or fallback code and tracks installation for the approving user and workspace. The agent submits its service check and the API checks for server history independently. Machine enrollment grants only `agent:enroll`. MCP, CLI and browser automation remain separate. See the [contract](README.md#machine-authorization-contract).
+
+Deploy the API first. Confirm `014_connect_desktop.sql` and runtime preflight in build logs, verify the deployed SHA and check worker health again after 90 seconds. Then release the compatible interface and native agent together. The API keeps its existing embedded Docker installer pin. Verify any installer update against the separate signed agent release. If a release fails, revert the interface and agent guidance first. Leave additive SQL in place when rolling back the API. Pending desktop requests may need to restart using a code.
+
+Local verification passed Go module verification, vet, the race suite, a preview build, six CLI builds and installer tests, plus disposable TLS PostgreSQL 17 migration, worker and previous-executable rollback tests. The integration tests cover approval and replay, workspace isolation, duplicate registration, failure, expiry, old code clients and both orders of first report and local startup. Use `PREVIOUS_API_REF=origin/master bash scripts/test-postgres.sh` before merge for a disposable TLS migration and rollback rehearsal. Verify the actual desktop browser, OS prompts and running service separately on each clean OS. Production and native results belong in the release record.
+
 ## Assistant approvals
 
 MCP initialization and propose_change describe the consent boundary. TestSession checks the negotiation contract. No new scopes, mutations or migrations. Reconnect clients to refresh instructions. Revert the instruction change to roll back. Verify native choices and chat fallback separately in the target client. Automated tests check the instructions, not the rendering in third-party clients.

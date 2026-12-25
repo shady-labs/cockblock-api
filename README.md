@@ -6,13 +6,18 @@ MCP asks assistants to use native choices before submitting a proposal, with exp
 
 ## Connect a machine
 
-[Monitor this machine](https://cockblock.vercel.app/#ai) uses browser approval without CLI login, MCP or an API key. Windows and macOS use their native agents. Linux requires local Docker. The web helpers verify existing installer hashes, run the installation and check both local state and the first report.
+[Monitor this machine](https://cockblock.vercel.app/#ai) installs a local metrics agent. Verify the hostname, OS and workspace and explicitly approve in your browser within five minutes. Windows and macOS use native services. Linux uses Docker. The agent keeps reporting when you close the browser. This does not connect an assistant. MCP requires its own authorization. A CLI login and an API key are optional for other workflows.
 
-POST /v1/authorization/start with client machine, access enroll, name and platform (windows, darwin or linux). Keep the verifier in memory. Only the request ID goes in the browser link. Enter the eight-character code in the selected workspace within five minutes. POST /v1/authorization/poll with client, id and verifier. The approved exchange returns one install ticket for the existing agent claim endpoint. Subsequent polls disclose only waiting or reported for that server for up to 15 minutes. Never log responses or send codes to chat.
+### Machine authorization contract
+
+1. Start with `POST /v1/authorization/start` and send `client=machine`, `access=enroll`, the host `name` and `platform` (windows, darwin or linux). A desktop agent also sends its loopback `port` (integer 1024–65535) and `challenge`, the unpadded base64url SHA-256 digest of its 43-character ASCII proof. Generate the proof from 32 random bytes using unpadded base64url. The response confirms `desktop=true`. Keep the polling verifier private to the agent. Open `/connect#request=<uuid>` with only the opaque request ID.
+2. The signed-in browser reads `GET /app/api/developers/requests/{id}`. After explicit user approval, post the workspace and decision to that route with either the local proof or the eight-character code. Use the code on headless machines or when local browser access fails. Five incorrect attempts end the request. Keep proofs, codes, tickets, verifiers and tokens out of logs and chat.
+3. Poll `POST /v1/authorization/poll` with client, ID and verifier. Approval gives one install ticket for `/v1/agent/claim`. After claim, desktop agents send `progress=running` once the service is running. They can report `progress=failed` if installation fails after receiving the ticket. Wait for `state=reported` before confirming success.
+4. The approving user in the same workspace can read progress on the request for up to 15 minutes after ticket issuance. Stages include `approved`, `installing`, `claimed`, `running`, `reported` and `failed`. Desktop completion requires both the local running signal and a stored sample from that exact server. Older clients without a loopback challenge continue to complete on the first sample.
 
 ## Browser access and deployment evidence
 
-See the [CLI guide](docs/cli.md) for signed installation, browser login, read-only MCP, local host plans and recovery. Developers shows connected clients and recent assistant activity. Only an explicit proposal grant and a separate browser approval can apply the three supported changes. Configure [provider events](docs/provider-events.md) separately for each approved project. The API serves installers from internal/cliinstall, routes signed events to internal/features and stores consent and review state in PostgreSQL.
+See the [CLI guide](docs/cli.md) for signed installation, browser login, read-only MCP, local host plans and recovery. AI & Integrations shows connected clients and recent assistant activity. Only an explicit proposal grant and a separate browser approval can apply the three supported changes. Configure [provider events](docs/provider-events.md) separately for each approved project. The API serves installers from internal/cliinstall, routes signed events to internal/features and stores consent and review state in PostgreSQL.
 
 ## Release safeguards
 
@@ -36,14 +41,14 @@ Choose an epic for a coordinated release or pick an unblocked child issue to con
 
 ## Sprint 4 · Developer access
 
-Create a short-lived key in [Developers](https://overline-pilot.vercel.app/app#developers). Start with `monitors:read`. Each key is scoped to one membership, shown once, stored as a digest server-side and individually revocable. Keys expire after 1–365 days. Limits are 25 active keys per workspace, 50 issued per day and 120 authenticated requests per minute per key. Keep credentials out of chat, arguments, source control and CI logs.
+Create a short-lived key in [AI & Integrations](https://overline-pilot.vercel.app/app#developers). Start with `monitors:read`. Each key is scoped to one membership, shown once, stored as a digest server-side and individually revocable. Keys expire after 1–365 days. Limits are 25 active keys per workspace, 50 issued per day and 120 authenticated requests per minute per key. Keep credentials out of chat, arguments, source control and CI logs.
 
 - [Scoped REST operations](https://cockblock.vercel.app/openapi.json) use a bearer key. Read and write permissions are independent. Scoped keys cannot delete, enroll agents, issue credentials or use platform administration. Legacy workspace keys remain compatible with existing REST automation.
 - [MCP setup](https://cockblock.vercel.app/docs#mcp) uses stateless Streamable HTTP at `https://cockblock.vercel.app/mcp`. All 14 tools are read-only. Discovery varies by scope. Tool results omit targets, probe details and free-form incident messages. Treat names and titles as untrusted.
 - [CLI and YAML](docs/cli.md) cover interactive login, CI, dry runs, explicit updates and deployment recording. [Skills](https://github.com/shady-labs/downbad-skills) add workflows for coding agents.
 - Record a successful release with `downbad deployments record --environment production --commit abc1234` using the actual commit. GET and POST `/v1/deployments` use the corresponding deployments scope. Events are workspace-wide, timestamped on receipt and limited to the latest 500.
 
-Migration 010 adds developer keys, request audit entries and deployment events. The Developers screen shows the latest 100 audit entries. Entries record request category, key and time. They do not prove success or store request content.
+Migration 010 adds developer keys, request audit entries and deployment events. The AI & Integrations screen shows the latest 100 audit entries. Entries record request category, key and time. They do not prove success or store request content.
 
 See [AGENTS.md](AGENTS.md) for Go package ownership, native agents, fixture safety and the production migration gate, local checks and the shared PR workflow.
 

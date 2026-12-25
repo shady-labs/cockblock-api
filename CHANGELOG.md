@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop enrollment can verify the local machine without typing a code. The approving user can track installation through the first report. Code-based enrollment remains available for headless hosts and older clients.
+
 - MCP asks assistants to use native choices before submitting a proposal, with explicit chat consent when choices are unavailable. The person who connected the assistant still reviews changes in the browser.
 
 - Allow one browser-approved machine enrollment and verify the first report without a developer key.
