@@ -1,5 +1,15 @@
 # down bad API handoff
 
+## Sprint 4.7 · Verified installer promotion
+
+[Data integrity](https://github.com/shady-labs/downbad-infra/issues/98) promotes [CLI v1.1.1](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.1) after the signed manifest, master commit and six binaries were checked. The release candidate stays unchanged. Verify GET and HEAD for both hosted CLI installers after deployment. To undo the CLI promotion alone, restore SERVED_VERSION to v1.1.0. Existing CLI installations do not auto-update.
+
+### Linux distribution
+
+[Monitoring reliability](https://github.com/shady-labs/downbad-infra/issues/99) and [Agent reliability](https://github.com/shady-labs/downbad-agent/issues/28) use the signed [v1.3.1](https://github.com/shady-labs/downbad-agent/releases/tag/v1.3.1) installer asset for new Docker setups. Its SHA-256 is `94cdcda086ec83164faae9fe6726564797f75f02d39b7990ab6562db7a15083b`. The API no longer imports v1.1.1 or needs the agent’s Go 1.26 toolchain. Client development stays upstream. Do not edit generated release bytes.
+
+Verified the nine assets, detached manifest signature, live tag, clean module archive and local installer match. Go 1.25.12 passed vet, race tests with disposable TLS PostgreSQL 17, worker checks, preview compile, six CLI builds, shell fixtures, manifest verification and local installer byte checks. Hosted CI covers Windows. After deployment compare GET /install.sh byte-for-byte and check worker health across the heartbeat window. Revert the pin PR to restore the original installer without deleting any installed host, credentials, historical releases or data.
+
 ## Sprint 4.7 · Product quality and reliability
 
 The API owner ships first. Current local evidence covers the four [delivery epics](https://github.com/orgs/shady-labs/projects/1/views/9) with [contracts and operator guidance](docs/reliability.md).
@@ -14,7 +24,7 @@ Local checks passed on Go 1.25, including vet, module verification, the race sui
 Before promoting the clients, confirm Vercel applied `015_reliability.sql` once, completed the restricted-role checks and serves the merged SHA. Verify public health and advancing worker activity beyond 90 seconds. If needed, revert dependent clients first. Keep SQL in place and use a forward migration. The previous API executable lacks the replacement guard, so suspend target changes during rollback. Check deployed revisions and client evidence in the sprint PRs.
 
 
-### Signed CLI v1.1.1
+### Historical release staging · CLI v1.1.1
 
 The release candidate is v1.1.1 for reviewed monitor replacements. Both hosted installers and HEAD checks remain on v1.1.0 through publication. The release owner must wait for green master CI and dispatch Publish signed CLI on that exact master revision. Freeze other API merges until the workflow verifies and publishes all eight assets. Verify the downloaded attestation against the workflow, source SHA and master ref. Check all six hashes, then promote only SERVED_VERSION in the installer PR. If publication fails, keep the previous pin and inspect the draft. Existing users keep their installed CLI.
 

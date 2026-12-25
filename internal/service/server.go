@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"log/slog"
 	"net"
@@ -16,16 +17,17 @@ import (
 	"github.com/shady-labs/cockblock-api/internal/mcp"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
 	"github.com/shady-labs/cockblock-api/internal/worker"
-	installer "github.com/shady-labs/downbad-agent"
 )
+
+// Serve the exact signed release bytes, independently of the API toolchain.
+//
+//go:embed agentrelease/install.sh
+var linuxInstaller string
 
 func run(logger *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	script, err := installer.Linux()
-	if err != nil {
-		return err
-	}
+
 	secret := os.Getenv("OVERLINE_TICK_SECRET")
 	database := os.Getenv("OVERLINE_DATABASE_URL")
 	origin := os.Getenv("OVERLINE_APP_ORIGIN")
@@ -108,7 +110,7 @@ func run(logger *slog.Logger) error {
 				return
 			}
 			if r.URL.EscapedPath() == "/install.sh" && r.Method == "GET" {
-				apihttp.Text(w, 200, script)
+				apihttp.Text(w, 200, linuxInstaller)
 				return
 			}
 			timeout := 15 * time.Second
