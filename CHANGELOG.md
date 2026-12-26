@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Link the team briefing to the live delivery board and flag the pending India probe decision.
+
 - Give all six transactional email types the down bad header, a prominent action and a plain-text fallback. Show the actual verification deadline in UTC.
 
 - Allow verified email alerts during a live God Mode visit. Require the visited workspace and audit management requests before dispatch.
