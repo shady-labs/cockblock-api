@@ -2,9 +2,11 @@
 
 ## Sprint 4.10 · Email alerts
 
-Add verified recipients in **Alerts**, choose individual servers or uptime monitors, and configure thresholds, cooldown and recovery. The Go worker handles Brevo delivery separately from webhooks. The [operator guide](docs/email-alerts.md) covers production activation, limits, consent, testing and rollback. Email is disabled without sender settings. No new agent, CLI, MCP or bearer API access is required.
+In **Alerts → Create alert → Email**, add verified recipients, choose individual servers or uptime monitors, and configure thresholds, cooldown and recovery. The Go worker handles Brevo delivery separately from webhooks. The [operator guide](docs/email-alerts.md) covers production activation, limits, consent, testing and rollback. Email is disabled without sender settings. No new agent, CLI, MCP or bearer API access is required.
 
 The bundled installer and stable update manifest track [agent v1.5.0](https://github.com/shady-labs/downbad-agent/releases/tag/v1.5.0). During a new enrollment the agent can propose the approved public endpoint for review. An update alone never adds a monitor. To add one to a reporting server use **Add uptime coverage**.
+
+God Mode can manage email rules in the workspace being visited. The API logs write requests before dispatch and requires each recipient to verify their own address.
 
 ## Sprint 4.9 · Connect & monitor
 

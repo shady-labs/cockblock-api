@@ -9,6 +9,11 @@ func TestVisitOperation(t *testing.T) {
 		{"PATCH", "/api/servers/example-private-token/settings", "PATCH /servers"},
 		{"DELETE", "/api/secret/target", "DELETE /other"},
 		{"POST", "/api/monitors%2Fprivate", "POST /other"},
+		{"POST", "/api/email-alerts/recipients", "POST /email-alerts/recipients"},
+		{"DELETE", "/api/email-alerts/recipients/private", "DELETE /email-alerts/recipients"},
+		{"PATCH", "/api/email-alerts/rules/private", "PATCH /email-alerts/rules"},
+		{"POST", "/api/email-alerts/rules/private/test", "POST /email-alerts/rules/test"},
+		{"POST", "/api/email-alerts/private", "POST /email-alerts"},
 		{"unknown", "/api/monitors", "other"},
 	} {
 		if got := visitOperation(tt.method, tt.path); got != tt.want {

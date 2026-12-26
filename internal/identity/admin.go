@@ -119,6 +119,17 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 			if err != nil {
 				return err
 			}
+			// Only the management routes are available during a visit. Recipient
+			// confirmation stays on its separate one-time proof endpoint.
+			if strings.HasPrefix(match[2], "/api/email-") {
+				if match[2] != "/api/email-alerts" && !strings.HasPrefix(match[2], "/api/email-alerts/") {
+					return missing
+				}
+				expected := r.Header.Values("X-Downbad-Workspace")
+				if len(expected) != 1 || expected[0] != tenant.Slug || len(r.Header.Values("Authorization")) != 0 {
+					return fail(403, "Reload the visited workspace before managing email alerts.")
+				}
+			}
 			if match[2] == "/context" {
 				workspace := object{"slug": tenant.Slug, "name": tenant.Name, "pilot": tenant.SelfServe}
 				body = object{"user": object{"name": "Administrator"}, "workspace": workspace, "workspaces": []object{workspace}, "expires": tenant.Expires}
@@ -138,7 +149,7 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 		return err
 	}
 	if api {
-		if r.URL.EscapedPath() != r.URL.Path || strings.HasPrefix(match[2], "/api/email-") {
+		if r.URL.EscapedPath() != r.URL.Path {
 			return missing
 		}
 		if r.Method == "GET" && match[2] == "/api/workspace" {

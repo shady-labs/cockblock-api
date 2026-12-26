@@ -18,6 +18,16 @@ func visitOperation(method, path string) string {
 	}
 	resource, _, _ := strings.Cut(strings.TrimPrefix(path, "/api/"), "/")
 	switch resource {
+	case "email-alerts":
+		switch {
+		case strings.HasPrefix(path, "/api/email-alerts/rules/") && strings.HasSuffix(path, "/test"):
+			return method + " /email-alerts/rules/test"
+		case path == "/api/email-alerts/rules" || strings.HasPrefix(path, "/api/email-alerts/rules/"):
+			return method + " /email-alerts/rules"
+		case path == "/api/email-alerts/recipients" || strings.HasPrefix(path, "/api/email-alerts/recipients/"):
+			return method + " /email-alerts/recipients"
+		}
+		return method + " /email-alerts"
 	case "deployments", "monitors", "status-page", "incidents", "webhooks", "deliveries", "servers", "infrastructure", "links":
 		return method + " /" + resource
 	default:

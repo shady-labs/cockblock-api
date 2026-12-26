@@ -30,7 +30,17 @@ func checkEmailAlerts(t *testing.T, req assistantRequest, exec func(string, ...a
 	req("GET", path, first, key, "", origin, 403, owner)
 	req("GET", "/v1/email-alerts", "", legacy, "", origin, 404)
 	req("GET", "/v1/email-alerts", "", key, "", origin, 403)
-	req("GET", "/admin/workspace/"+visit+"/api/email-alerts", first, "", "", origin, 404)
+	admin := "/admin/workspace/" + visit + "/api/email-alerts"
+	req("GET", admin, "", "", "", origin, 401, other)
+	req("GET", admin, second, "", "", origin, 403, other)
+	req("GET", admin, first, "", "", origin, 403)
+	req("GET", admin, first, "", "", origin, 403, owner)
+	req("GET", admin, first, "", "", origin, 403, other, other)
+	req("GET", admin, first, key, "", origin, 403, other)
+	req("GET", admin, first, "", "", origin, 200, other)
+	req("POST", admin+"/recipients", first, "", payload, origin, 403, owner)
+	req("POST", admin+"/recipients", first, "", payload, "https://bad.invalid", 403, other)
+	req("POST", "/admin/workspace/"+visit+"/api/email-verification", first, "", "{}", origin, 404, other)
 	req("GET", "/admin/workspace/"+visit+"/api/%65mail-alerts", first, "", "", origin, 404)
 	req("POST", inbox, first, "", payload, origin, 503, owner)
 	if !strings.Contains(req("GET", path, first, "", "", origin, 200, owner), `"configured":false`) {
@@ -137,6 +147,46 @@ func checkEmailAlerts(t *testing.T, req assistantRequest, exec func(string, ...a
 	rule := rules + "/" + snap.Rules[0].ID
 	req("DELETE", inbox+"/"+id, first, "", "", origin, 409, owner)
 	req("DELETE", rule, second, "", "", origin, 404, other)
+	// The administrator's normal session belongs to owner. The visit belongs
+	// to other. Reads, writes and audit entries must all use the visit.
+	manage := func(method, suffix, body string, status int) string {
+		t.Helper()
+		return req(method, admin+suffix, first, "", body, origin, status, other)
+	}
+	if strings.Contains(manage("GET", "", "", 200), address) {
+		t.Fatal("visit exposed home inbox")
+	}
+	manage("DELETE", "/rules/"+snap.Rules[0].ID, "", 404)
+	manage("POST", "/rules", body, 404)
+	manage("POST", "/recipients", fmt.Sprintf(`{"email":%q}`, other+"@example.invalid"), 200)
+	var visited snapshot
+	if json.Unmarshal([]byte(req("GET", path, second, "", "", origin, 200, other)), &visited) != nil || len(visited.Recipients) != 1 || visited.Recipients[0].Verified {
+		t.Fatal("expected pending inbox in visited workspace")
+	}
+	recipient := visited.Recipients[0].ID
+	visitBody := strings.Replace(body, id, recipient, 1)
+	manage("POST", "/rules", visitBody, 404)
+	exec("UPDATE overline.email_recipients SET token_hash=$3,expires=$4 WHERE workspace=$1 AND id=$2", other, recipient, fmt.Sprintf("%x", sha256.Sum256([]byte(token))), time.Now().Add(time.Minute).UnixMilli())
+	proof := fmt.Sprintf(`{"token":%q}`, token)
+	req("POST", "/admin/workspace/"+visit+"/api/email-verification", first, "", proof, origin, 404, other)
+	manage("POST", "/rules", visitBody, 404)
+	req("POST", verify, "", "", proof, origin, 200)
+	req("POST", verify, "", "", proof, origin, 400)
+	manage("POST", "/rules", visitBody, 200)
+	if json.Unmarshal([]byte(manage("GET", "", "", 200)), &visited) != nil || len(visited.Rules) != 1 {
+		t.Fatal("missing visit rule")
+	}
+	visitedRule := "/rules/" + visited.Rules[0].ID
+	manage("POST", visitedRule+"/test", "{}", 200)
+	manage("PATCH", visitedRule, `{"enabled":false}`, 200)
+	manage("DELETE", visitedRule, "", 200)
+	manage("DELETE", "/recipients/"+recipient, "", 200)
+	for _, detail := range []string{"POST /email-alerts/recipients", "POST /email-alerts/rules", "POST /email-alerts/rules/test", "PATCH /email-alerts/rules", "DELETE /email-alerts/rules", "DELETE /email-alerts/recipients"} {
+		var logged bool
+		if err := pool.QueryRow(t.Context(), `SELECT EXISTS(SELECT FROM overline.admin_audit WHERE actor=$1 AND target=$2 AND action='workspace request' AND detail=$3 AND decision='allow')`, owner, other, detail).Scan(&logged); err != nil || !logged {
+			t.Fatalf("missing audit %s: %v", detail, err)
+		}
+	}
 	post(rule+"/test", "{}", 200)
 	post(rule+"/test", "{}", 429)
 	req("PATCH", rule, first, "", `{"enabled":false}`, origin, 200, owner)
