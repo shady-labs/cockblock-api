@@ -115,7 +115,7 @@ func TestClaimsTransitionsAndReplays(t *testing.T) {
 	}
 	finish := func(m monitor, state string) {
 		t.Helper()
-		if err := f.recordCheck(f.ctx, m, network.Result{State: state, Detail: "result"}, f.now.UnixMilli()); err != nil {
+		if err := f.recordCheck(f.ctx, m, network.Result{Region: "iad1", State: state, Detail: "result"}, f.now.UnixMilli()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -192,14 +192,14 @@ func TestRollbackAndLocalExclusion(t *testing.T) {
 		t.Fatal("excluded monitor was claimed", err)
 	}
 	claimed := f.claim()
-	err := f.recordCheck(f.ctx, claimed, network.Result{State: "down", Detail: "HTTP 503"}, f.now.UnixMilli())
+	err := f.recordCheck(f.ctx, claimed, network.Result{Region: "iad1", State: "down", Detail: "HTTP 503"}, f.now.UnixMilli())
 	if err == nil {
 		t.Fatal("expected failure counter overflow")
 	}
 	f.count("checks", 0)
 	f.count("incidents", 0)
 	f.count("outbox", 0)
-	if err := f.recordCheck(f.ctx, claimed, network.Result{State: "operational", Detail: "HTTP 200"}, f.now.UnixMilli()); err != nil {
+	if err := f.recordCheck(f.ctx, claimed, network.Result{Region: "iad1", State: "operational", Detail: "HTTP 200"}, f.now.UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
 	f.count("checks", 1)
@@ -258,7 +258,7 @@ func TestScheduledCycle(t *testing.T) {
 	f.seed()
 	f.Worker.now = func() time.Time { return f.now }
 	f.Worker.probe = func(context.Context, monitor, time.Time) network.Result {
-		return network.Result{State: "down", Detail: "HTTP 503"}
+		return network.Result{Region: "iad1", State: "down", Detail: "HTTP 503"}
 	}
 	sent := make(chan outbox.Delivery, 2)
 	f.send = func(_ context.Context, d outbox.Delivery) outbox.Result {
@@ -293,7 +293,7 @@ func TestScheduledCycle(t *testing.T) {
 	f.probe = func(context.Context, monitor, time.Time) network.Result {
 		close(started)
 		<-block
-		return network.Result{State: "operational"}
+		return network.Result{Region: "iad1", State: "operational"}
 	}
 	result := make(chan error, 1)
 	go func() { result <- f.Tick(f.ctx) }()
@@ -319,4 +319,53 @@ func TestScheduledCycle(t *testing.T) {
 	if err := <-result; err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestRemoteCoverage(t *testing.T) {
+	if os.Getenv("OVERLINE_GO_TEST_WORKER_ONLY") != "1" {
+		t.Skip("requires isolated worker cycle")
+	}
+	f := setup(t)
+	f.seed()
+	f.exec("UPDATE overline.monitors SET region='bom1',period=300,failures=1 WHERE workspace=$1")
+	m := f.claim()
+	t.Cleanup(func() {
+		_, err := f.pool.Exec(context.Background(), "DELETE FROM overline.runtime WHERE key='probe_bom1'")
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	for i := 0; i < 2; i++ {
+		if ok, err := f.reserve(f.ctx, m); err != nil || ok != (i == 0) {
+			t.Fatal("dispatch budget", ok, err)
+		}
+	}
+	for _, r := range []network.Result{{}, {Region: "sin1", State: "down"}, {Region: "iad1", State: "operational"}} {
+		if err := f.recordCheck(f.ctx, m, r, f.now.UnixMilli()); err != nil {
+			t.Fatal(err)
+		}
+		f.count("checks", 0)
+		f.count("incidents", 0)
+		f.count("outbox", 0)
+		var gap bool
+		if err := f.pool.QueryRow(f.ctx, "SELECT coverage_gap IS NOT NULL AND failures=1 AND checked IS NULL AND state='operational' FROM overline.monitors WHERE workspace=$1", f.workspace).Scan(&gap); err != nil || !gap {
+			t.Fatal("gap altered target", err)
+		}
+		f.now = f.now.Add(301 * time.Second)
+		m = f.claim()
+	}
+	down := network.Result{Region: "bom1", State: "down", Code: 503, Duration: new(18), Detail: "HTTP 503"}
+	f.exec("UPDATE overline.monitors SET region='iad1' WHERE workspace=$1")
+	if err := f.recordCheck(f.ctx, m, down, f.now.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	f.count("checks", 0)
+	f.exec("UPDATE overline.monitors SET region='bom1' WHERE workspace=$1")
+	m = f.claim()
+	if err := f.recordCheck(f.ctx, m, down, f.now.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	f.count("checks", 1)
+	f.count("incidents", 1)
+	f.count("outbox", 1)
 }

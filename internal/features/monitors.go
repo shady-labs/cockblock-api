@@ -5,17 +5,21 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"regexp"
+	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/shady-labs/cockblock-api/internal/network"
+	"github.com/shady-labs/cockblock-api/internal/regional"
 )
 
 var monitorRoute = regexp.MustCompile(`^/v1/monitors/([a-f0-9-]+)(/check)?$`)
 
-const monitorFields = `id,name,kind AS type,target,CASE WHEN paused THEN 'paused' ELSE state END AS status,
+const monitorFields = `id,name,kind AS type,target,region,CASE WHEN paused THEN 'paused' ELSE state END AS status,
  period AS "intervalSeconds",timeout AS "timeoutSeconds",slow AS "slowMs",threshold AS "failureThreshold",
  published,paused,checked AS "checkedAt",created AS "createdAt"`
 
@@ -73,7 +77,7 @@ func (q *request) checkCapacity(l limits, resource string) error {
 }
 
 type settings struct {
-	kind, name                       string
+	kind, name, region               string
 	target                           any
 	period, timeout, slow, threshold int
 	published, paused                bool
@@ -88,6 +92,20 @@ func (q *request) monitorSettings(prior object, pilot bool) (settings, error) {
 		if requested, ok := q.values["type"]; ok && requested != v.kind {
 			q.check(bad("Monitor type cannot change after creation."))
 		}
+	}
+	v.region = regional.Default
+	if prior != nil {
+		v.region, _ = prior["region"].(string)
+	}
+	if raw, ok := q.values["region"]; ok {
+		if v.kind != "http" {
+			q.check(bad("Only HTTP monitors support a check location."))
+		}
+		next := q.choice("region", raw, "iad1", "bom1", "sin1")
+		if next != regional.Default && next != v.region && !slices.Contains(regional.Available(), next) {
+			q.check(bad("That check location is unavailable."))
+		}
+		v.region = next
 	}
 	switch v.kind {
 	case "http":
@@ -112,12 +130,16 @@ func (q *request) monitorSettings(prior object, pilot bool) (settings, error) {
 	} else if os.Getenv("OVERLINE_TICK_SECRET") != "" {
 		minimum = 30
 	}
+	maxTimeout := 45
+	if v.region != regional.Default {
+		minimum, period, maxTimeout = regional.Interval, regional.Interval, regional.MaxTimeout
+	}
 	if prior == nil {
 		prior = object{"intervalSeconds": period, "timeoutSeconds": 8, "slowMs": 500, "failureThreshold": 2, "published": false, "paused": false}
 	}
 	v.name = q.text("name", 80, prior["name"])
 	v.period = q.integer("intervalSeconds", prior["intervalSeconds"], minimum, 86400)
-	v.timeout = q.integer("timeoutSeconds", prior["timeoutSeconds"], 1, 45)
+	v.timeout = q.integer("timeoutSeconds", prior["timeoutSeconds"], 1, maxTimeout)
 	v.slow = q.integer("slowMs", prior["slowMs"], 0, 45000)
 	v.threshold = q.integer("failureThreshold", prior["failureThreshold"], 1, 10)
 	v.published = q.boolean("published", prior["published"])
@@ -150,19 +172,28 @@ func (q *request) createMonitor() (result, error) {
 		hash = hex.EncodeToString(digest[:])
 	}
 	item, err := q.one(`INSERT INTO overline.monitors
- (workspace,id,name,kind,target,period,timeout,slow,threshold,published,paused,created,due,heartbeat_hash)
- VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12,$13) RETURNING `+monitorFields,
-		uuid(), v.name, v.kind, v.target, v.period, v.timeout, v.slow, v.threshold, v.published, v.paused, time.Now().UnixMilli(), hash)
+ (workspace,id,name,kind,target,period,timeout,slow,threshold,published,paused,created,due,heartbeat_hash,region)
+ VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$12,$13,$14) RETURNING `+monitorFields,
+		uuid(), v.name, v.kind, v.target, v.period, v.timeout, v.slow, v.threshold, v.published, v.paused, time.Now().UnixMilli(), hash, v.region)
 	if err != nil {
 		return result{}, err
 	}
 	if token != "" {
 		item["heartbeatPath"] = "/heartbeat/" + token
 	}
+	if v.kind != "http" {
+		delete(item, "region")
+	}
 	return result{201, item}, nil
 }
 
-func (q *request) monitors() (result, error) {
+func (q *request) monitors() (out result, err error) {
+	defer func() {
+		var pg *pgconn.PgError
+		if errors.As(err, &pg) && pg.ConstraintName == "one_remote_monitor_per_region" {
+			err = &Error{409, "That location is at capacity. Choose another location."}
+		}
+	}()
 	if q.method == "POST" && q.path == "/v1/monitors" {
 		return q.createMonitor()
 	}
@@ -179,6 +210,9 @@ func (q *request) monitors() (result, error) {
 	if m[2] == "/check" && q.method == "POST" {
 		if current["paused"] == true {
 			return result{}, &Error{409, "This monitor is paused."}
+		}
+		if current["region"] != regional.Default {
+			return result{}, &Error{429, "Regional checks run on the scheduled interval only."}
 		}
 		if checked, ok := current["checkedAt"].(int64); ok {
 			l, err := q.limits(false)
@@ -220,7 +254,7 @@ func (q *request) monitors() (result, error) {
 			if active {
 				return result{}, &Error{409, "This monitor has an open automatic incident. Create a separate monitor or wait for recovery."}
 			}
-			if err = q.exec("UPDATE overline.monitors SET state='pending',failures=0,checked=NULL WHERE workspace=$1 AND id=$2", id); err != nil {
+			if err = q.exec("UPDATE overline.monitors SET state='pending',failures=0,checked=NULL,coverage_gap=NULL WHERE workspace=$1 AND id=$2", id); err != nil {
 				return result{}, err
 			}
 			// Retire pending messages and breach history for the former target.
@@ -240,8 +274,12 @@ func (q *request) monitors() (result, error) {
 
 		}
 		updated, err := q.one(`UPDATE overline.monitors SET name=$3,target=$4,period=$5,timeout=$6,slow=$7,
-   threshold=$8,published=$9,paused=$10,due=$11,lease=NULL,lease_until=NULL
-   WHERE workspace=$1 AND id=$2 RETURNING `+monitorFields, id, v.name, v.target, v.period, v.timeout, v.slow, v.threshold, v.published, v.paused, now)
+   threshold=$8,published=$9,paused=$10,due=CASE WHEN region=$12 AND region<>'iad1' AND target IS NOT DISTINCT FROM $4 THEN due ELSE $11 END,
+   coverage_gap=CASE WHEN region=$12 THEN coverage_gap END,region=$12,lease=NULL,lease_until=NULL
+   WHERE workspace=$1 AND id=$2 RETURNING `+monitorFields, id, v.name, v.target, v.period, v.timeout, v.slow, v.threshold, v.published, v.paused, now, v.region)
+		if v.kind != "http" {
+			delete(updated, "region")
+		}
 		return ok(updated), err
 	case "DELETE":
 		if err = q.resolveAutomatic(id, "The monitor was deleted.", now); err != nil {

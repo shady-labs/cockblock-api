@@ -163,9 +163,12 @@ func failure(ctx context.Context, err error, action string) string {
 }
 
 type Result struct {
-	State   string
-	Latency *int
-	Detail  string
+	Region   string
+	Code     int
+	Duration *int
+	State    string
+	Latency  *int
+	Detail   string
 }
 
 func Probe(ctx context.Context, kind, target string, timeout time.Duration, slow int) Result {
@@ -177,6 +180,7 @@ func (t transport) probe(ctx context.Context, kind, target string, timeout time.
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	var err error
+	var code int
 	detail := "TCP connection accepted"
 	if kind == "tcp" {
 		if _, err = TCP(target); err == nil {
@@ -187,22 +191,21 @@ func (t transport) probe(ctx context.Context, kind, target string, timeout time.
 			}
 		}
 	} else {
-		var code int
 		code, err = t.request(ctx, target, nil)
 		detail = "HTTP " + strconv.Itoa(code)
 		if err == nil && (code < 200 || code >= 300) {
-			return Result{State: "down", Detail: detail}
+			return Result{State: "down", Code: code, Duration: new(int(time.Since(start).Round(time.Millisecond).Milliseconds())), Detail: detail}
 		}
 	}
 	if err != nil {
-		return Result{State: "down", Detail: failure(ctx, err, "Check")}
+		return Result{State: "down", Duration: new(int(time.Since(start).Round(time.Millisecond).Milliseconds())), Detail: failure(ctx, err, "Check")}
 	}
 	ms := int(time.Since(start).Round(time.Millisecond).Milliseconds())
 	state := "operational"
 	if slow > 0 && ms >= slow {
 		state = "degraded"
 	}
-	return Result{State: state, Latency: &ms, Detail: detail}
+	return Result{State: state, Code: code, Duration: &ms, Latency: &ms, Detail: detail}
 }
 
 func Send(ctx context.Context, item outbox.Delivery) outbox.Result {

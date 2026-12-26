@@ -307,3 +307,43 @@ func TestIncidentRollback(t *testing.T) {
 		t.Fatalf("failed update persisted state: %v", err)
 	}
 }
+
+func TestRegionalSettings(t *testing.T) {
+	pool := connect(t)
+	a, b := tenant(t, pool, true), tenant(t, pool, true)
+	call := func(slug, method, path, payload string, want int) object {
+		t.Helper()
+		rec := invoke(t.Context(), pool, slug, method, path, payload)
+		if rec.Code != want {
+			t.Fatalf("wanted %d got %d", want, rec.Code)
+		}
+		var v object
+		if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	const payload = `{"type":"http","target":"https://example.org","name":"web","region":"bom1"}`
+	t.Setenv("OVERLINE_PROBE_BOM1_HOST", "fixture.vercel.app")
+	t.Setenv("OVERLINE_PROBE_BOM1_KEY", strings.Repeat("a", 32))
+	t.Setenv("OVERLINE_PROBE_BOM1_VERIFIED", "")
+	call(a, "POST", "/monitors", payload, 400)
+	t.Setenv("OVERLINE_PROBE_BOM1_VERIFIED", "fixture.vercel.app")
+	call(a, "POST", "/monitors", `{"type":"tcp","name":"test","target":"example.org:80","region":"bom1"}`, 400)
+	call(a, "POST", "/monitors", strings.Replace(payload, "bom1", "other", 1), 400)
+	v := call(a, "POST", "/monitors", payload, 201)
+	if v["region"] != "bom1" || v["intervalSeconds"] != float64(300) {
+		t.Fatal("wrong region defaults")
+	}
+	path := "/monitors/" + v["id"].(string)
+	call(b, "POST", "/monitors", payload, 409)
+	call(b, "PATCH", path, `{"region":"iad1"}`, 404)
+	call(a, "POST", path+"/check", "", 429)
+	call(a, "PATCH", path, `{"intervalSeconds":120}`, 400)
+	call(a, "PATCH", path, `{"timeoutSeconds":9}`, 400)
+	if call(a, "PATCH", path, `{"name":"new"}`, 200)["region"] != "bom1" {
+		t.Fatal("lost selection")
+	}
+	call(a, "PATCH", path, `{"region":"iad1","intervalSeconds":120}`, 200)
+	call(b, "POST", "/monitors", payload, 201)
+}

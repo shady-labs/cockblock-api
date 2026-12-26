@@ -181,7 +181,14 @@ func (w *Worker) cycle(ctx context.Context) error {
 			}
 			for _, m := range due {
 				w.start(workspace, m.ID, 0, func() error {
-					result := w.probe(ctx, m, w.now())
+					var result network.Result
+					allowed, err := w.reserve(ctx, m)
+					if err != nil {
+						return err
+					}
+					if allowed {
+						result = w.probe(ctx, m, w.now())
+					}
 					return w.recordCheck(ctx, m, result, w.now().UnixMilli())
 				})
 			}
