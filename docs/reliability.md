@@ -1,5 +1,15 @@
 # Reliability contracts
 
+## Monitor and server links
+
+Monitor checks measure endpoint reachability. Infrastructure reports come from an agent on the selected host. Enrollment creates a server and the request identifies it by `serverId`. Confirm the expected host, workspace and first accepted report before declaring success. Neither a monitor nor a browser approval alone proves that a server is reporting.
+
+- `GET /app/api/links` returns `{"items":[{"monitorId":"…","serverId":"…"}]}` in the signed-in workspace. The empty result is `{"items":[]}`.
+- `POST /app/api/links` takes `{"monitorId":"…","serverId":"…","linked":true,"target":"https://example.org/"}`. Use the exact target from the displayed monitor or the empty string for a heartbeat. A mismatched target returns 409. Reload and review the new target before retrying. Keep targets out of logs. To unlink send `{"monitorId":"…","serverId":"…","linked":false}` without the target.
+- Send the dashboard origin and one matching `X-Downbad-Workspace` header. Authorized admin visits use the existing audited workspace path. Repeating either change returns 204. Unknown or out-of-workspace resources return 404.
+- A server may serve multiple endpoints and an endpoint may use multiple servers. Choose pairs explicitly. Linking never creates a check, grants access, merges alerts or publishes a server. No bearer, public or MCP read includes these pairs.
+- Renaming or pausing keeps links. Unlinking preserves both resources and histories. Deleting either resource removes its links. Confirming a target replacement discards that monitor’s checks and links in one transaction. Recheck which hosts serve a new target before linking it.
+
 ## Evidence and freshness
 
 Monitor reads, linked components and public status responses distinguish `checkedAt` (Unix milliseconds) from `updatedAt` (page generation time). A reading becomes `stale` after `intervalSeconds` plus 90 seconds. A paused monitor is `paused`, a monitor awaiting its first reading is `pending` and a standalone component is `manual`. A recent measurement is `fresh`. The observed state remains separate so an outage stays visible even if checking stops.

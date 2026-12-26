@@ -144,6 +144,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				err = fail(403, "Workspace changed. Reload before continuing.")
 				break
 			}
+			if path == "/app/api/links" && r.Method == http.MethodPost && len(r.Header.Values("X-Downbad-Workspace")) != 1 {
+				err = fail(403, "Reload the workspace before updating links.")
+				break
+			}
 			if path == developerPath || strings.HasPrefix(path, developerPath+"/") {
 				err = h.developers(w, r, path, workspace["slug"].(string), workspace["userId"].(string))
 				break

@@ -1,5 +1,15 @@
 # down bad API handoff
 
+## Sprint 4.8 · Connect monitors and servers
+
+The API adds [explicit dashboard links](docs/reliability.md#monitor-and-server-links). Migration 017 starts empty, with workspace-qualified foreign keys and no backfill. Agent enrollment still creates only a server. A monitor alone cannot confirm installation. Check the approved workspace and the exact request’s server ID for a stored report before offering a link.
+
+Local checks use Go 1.27.5, six CLI builds, the preview build, TLS PostgreSQL 17 race tests and the separate worker suite. The previous API at `53b1077` was exercised before and after migration. Dashboard tests cover wrong workspaces, admin visits, duplicate requests, deletion, target changes and restricted access. Enrollment fixtures cover Windows, macOS and Linux.
+
+Linking compares the displayed target under a row lock. A stale selection returns 409 without exposing the previous or current target. Test coverage includes stale and empty targets and a replay of the pilot grant block after migration 017. Runtime checks require select, insert and delete privileges on the link table and reject update privileges.
+
+Pending rollout at authoring. Deploy the API first and verify migration 017, runtime grants and health beyond 90 seconds. Then deploy the dashboard and verify both directions in a disposable workspace. Roll the dashboard back first if needed and leave 017 in place. Before restoring the new API, review links if targets changed under the old API. Use forward migrations for schema fixes. No agent update is required. CLI preview copy changes take effect on the next CLI release.
+
 ## Agent lifecycle API
 
 [Lifecycle contract](docs/reliability.md#agent-lifecycle) covers the two host calls, dashboard settings and accepted version header. Migration 016 adds per-machine policy, last build and helper status on the existing server row. Existing agents stay unmanaged until someone schedules a helper locally. Keep the original server identity and bearer. A helper status or check request alone cannot establish a healthy upgrade.

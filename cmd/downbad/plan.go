@@ -104,7 +104,7 @@ func (c *client) reconcile(cfg config, apply bool) (any, error) {
 				preview := previewTarget(patch)
 				if _, ok := patch["target"]; ok {
 					preview["previousTarget"] = safeTarget(match["target"])
-					preview["impact"] = "Replaces the target and erases checks. Blocked during automatic incidents. Create another monitor to keep history."
+					preview["impact"] = "Replaces the target and erases checks and server links. Blocked during automatic incidents. Create another monitor to keep history."
 					confirmed := m.ReplaceFrom != "" && m.ReplaceFrom == match["target"]
 					preview["confirmed"] = confirmed
 					if apply && match["freshness"] == nil {

@@ -103,6 +103,10 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
    has_table_privilege('overline.runtime','UPDATE') AND
    has_table_privilege('overline.monitors','INSERT') AND
    has_table_privilege('overline.servers','UPDATE') AND
+   has_table_privilege('overline.monitor_servers','SELECT') AND
+   has_table_privilege('overline.monitor_servers','INSERT') AND
+   has_table_privilege('overline.monitor_servers','DELETE') AND
+   NOT has_table_privilege('overline.monitor_servers','UPDATE') AND
    has_table_privilege('overline.server_metrics','SELECT') AND has_table_privilege('overline.server_metrics','INSERT') AND
    has_table_privilege('overline.server_metrics','UPDATE') AND has_table_privilege('overline.server_metrics','DELETE') AND
    has_table_privilege('overline.device_requests','SELECT') AND

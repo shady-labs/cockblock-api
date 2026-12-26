@@ -224,7 +224,7 @@ func TestReplacementRequiresExactConsent(t *testing.T) {
 	}
 	plan, e := c.reconcile(cfg, false)
 	raw, _ := json.Marshal(plan)
-	if e != nil || strings.Contains(string(raw), "private") || !strings.Contains(string(raw), "erases checks") {
+	if e != nil || strings.Contains(string(raw), "private") || !strings.Contains(string(raw), "erases checks and server links") {
 		t.Fatal("unsafe plan", e)
 	}
 	cfg.Monitors[0].ReplaceFrom = old

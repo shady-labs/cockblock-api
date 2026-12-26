@@ -211,7 +211,7 @@ func (q *request) monitors() (result, error) {
 		}
 		if current["target"] != v.target {
 			if q.values["replaceTarget"] != true || q.values["expectedTarget"] != current["target"] {
-				return result{}, &Error{409, "Create a separate monitor to keep history, or review the current target and explicitly send replaceTarget and expectedTarget to discard checks."}
+				return result{}, &Error{409, "Create a separate monitor to keep history, or review the current target and explicitly send replaceTarget and expectedTarget to discard checks and server links."}
 			}
 			var active bool
 			if err = q.row("SELECT EXISTS(SELECT 1 FROM overline.incidents WHERE workspace=$1 AND monitor=$2 AND automatic AND resolved IS NULL)", id).Scan(&active); err != nil {
@@ -221,6 +221,10 @@ func (q *request) monitors() (result, error) {
 				return result{}, &Error{409, "This monitor has an open automatic incident. Create a separate monitor or wait for recovery."}
 			}
 			if err = q.exec("UPDATE overline.monitors SET state='pending',failures=0,checked=NULL WHERE workspace=$1 AND id=$2", id); err != nil {
+				return result{}, err
+			}
+			// A new endpoint must not inherit correlations with the old servers.
+			if err = q.exec("DELETE FROM overline.monitor_servers WHERE workspace=$1 AND monitor=$2", id); err != nil {
 				return result{}, err
 			}
 			if err = q.exec("DELETE FROM overline.checks WHERE workspace=$1 AND monitor=$2", id); err != nil {

@@ -49,6 +49,18 @@ if [[ -n ${PREVIOUS_API_REF:-} ]]; then
   sql <<< "INSERT INTO overline.admin_audit(id,actor,action,target,detail,created) VALUES ('rehearsal','retired','enter','fixture','',1);"
 fi
 go test -race -count=1 -p 1 ./...
+# Rehearse a pilot bootstrap rerun on the new schema without persisting grants.
+{
+  echo 'BEGIN;'
+  sed -n '/^GRANT USAGE ON SCHEMA overline TO overline_runtime;/,/^\$permissions\$;/p' supabase/pilot.sql
+  cat <<'SQL'
+DO $$ BEGIN
+ IF has_table_privilege('overline_runtime','overline.monitor_servers','UPDATE')
+ THEN RAISE EXCEPTION 'pilot bootstrap expanded link permissions'; END IF;
+END $$;
+ROLLBACK;
+SQL
+} | sql
 if [[ -n ${PREVIOUS_API_REF:-} ]]; then
   # Roll back the executable only. Never roll back the schema.
   (cd "$tmp/previous"

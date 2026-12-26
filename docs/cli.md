@@ -14,9 +14,9 @@ For a local build run `go build -o /tmp/downbad ./cmd/downbad` in the API repo. 
 
 ## Replacing a target
 
-Create a separate monitor with a unique name to keep previous checks. Editing an existing URL or TCP host in place clears its checks. An unresolved automatic incident prevents replacement. Unrelated edits such as changing the name or interval keep history.
+Create a separate monitor with a unique name to keep previous checks. Editing an existing URL or TCP host in place clears its checks and any dashboard server links, even with an older CLI. An unresolved automatic incident prevents replacement. Unrelated edits such as changing the name or interval keep history.
 
-With a CLI built from this revision, run `downbad plan` or `downbad apply --dry-run` first. The plan shows the old and new hosts with short URL fingerprints and hides the paths and query parameters. Confirm only if discarding the check history is intended. For example, after reviewing the current canonical target, configure the matching ID and old value.
+With a CLI built from this revision, run `downbad plan` or `downbad apply --dry-run` first. The plan shows the old and new hosts with short URL fingerprints and hides the paths and query parameters. Confirm only if discarding the check history and removing all links to servers is intended. For example, after reviewing the current canonical target, configure the matching ID and old value.
 
 ```yaml
 version: 1
