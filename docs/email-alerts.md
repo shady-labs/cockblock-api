@@ -9,6 +9,12 @@ Use a dedicated [Brevo Free](https://help.brevo.com/hc/en-us/articles/208589409-
 3. In [Alerts](https://cockblock.vercel.app/app#alerts), select **Create alert → Email**, choose one server or monitor, add an inbox you control and send verification. Only the intended recipient should open the private link and select **Verify email** within 30 minutes. Confirm the address appears verified, select it, review conditions and save. Use **Send test** once, check the delivery row and confirm receipt in the mailbox. Never use customer inboxes for a rollout test.
 4. If verification is delayed, check sender status, provider activity, spam filtering and quota before requesting another link. A resend invalidates the previous link. Test a copy of the verification flow after changing tracking or link policies. Recipients without accounts can ask the workspace operator to remove the rule and address.
 
+## Recognizing a verification email
+
+The subject is **down bad · Confirm email alerts**. The recipient should check the workspace and the UTC expiry, then choose **Review request** and **Verify email** on the site. Only the latest link works. The 30 minutes start when the request is queued. If the request was unexpected, ignore it. A logo alone is never proof of authenticity.
+
+The sender uses the same layout for verifications, tests, outages, infrastructure issues and recoveries. The dashboard action is a text link in both HTML and plain text. The two public PNGs contain no recipient-specific parameters. If they fail to load, check the web release and app origin before retrying any mail. Never share a verification link in logs, screenshots or support messages.
+
 ## Scope and consent
 
 The agent continues reporting without modification. Host enrollment never opts someone into email. The signed-in dashboard supports one server, all servers, one monitor or all monitors. Each destination must verify separately per workspace. A verification link confirms an address only. It grants no dashboard session, API access or rule creation. Configure webhooks separately.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Give all six transactional email types the down bad header, a prominent action and a plain-text fallback. Show the actual verification deadline in UTC.
+
 - Allow verified email alerts during a live God Mode visit. Require the visited workspace and audit management requests before dispatch.
 
 - Add private, verified email recipients and per-server or per-monitor rules, sustained thresholds, cooldowns, recovery, tests and redacted history. Deliver with Brevo under bounded retry and daily quotas. Keep webhook destinations and developer access separate.

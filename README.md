@@ -1,5 +1,7 @@
 # down bad API
 
+The Go sender embeds the [alert template](internal/emaildelivery/alert.html). Branding uses versioned PNGs under the app origin. Delivery links, workspace information and the verification deadline remain readable without images.
+
 ## Sprint 4.10 · Email alerts
 
 In **Alerts → Create alert → Email**, add verified recipients, choose individual servers or uptime monitors, and configure thresholds, cooldown and recovery. The Go worker handles Brevo delivery separately from webhooks. The [operator guide](docs/email-alerts.md) covers production activation, limits, consent, testing and rollback. Email is disabled without sender settings. No new agent, CLI, MCP or bearer API access is required.

@@ -11,3 +11,4 @@
 !internal/cliinstall/install.sh
 !internal/cliinstall/install.ps1
 !internal/service/agentrelease/install.sh
+!internal/emaildelivery/alert.html
