@@ -14,7 +14,7 @@ The PostgreSQL HTTP service and worker share a bounded pgx pool and the existing
 
 For a complete disposable database run use `bash scripts/test-postgres.sh` with Docker and OpenSSL 3. The manual setup below is for debugging individual packages.
 
-Use Go 1.25. Run from the backend root. The SQL tests skip when their connection settings are absent.
+Use Go 1.27.5. Run from the backend root. The SQL tests skip when their connection settings are absent.
 
 ~~~sh
 go vet ./...
@@ -32,6 +32,6 @@ The suite checks 39 normalized feature responses and status codes, passkey regis
 
 ## Deployment and rollback
 
-The Vercel Go build compiles the Linux server and embeds the signed install.sh from the [agent release](https://github.com/shady-labs/downbad-agent/releases/tag/v1.3.1). Verify the release signature and each SHA-256 entry. Compare the script with the tagged module output before replacing the three files in internal/service/agentrelease and updating the expected tag and digest test. The API stays on Go 1.25 and the independent agent uses Go 1.26. Run `go mod verify` and compare the served /install.sh with the reviewed release. Exercise claim and report tests against the local fixture before deployment. `go run -buildvcs=false ./cmd/build` runs the existing guarded migration hook after compilation. Production runs the compiled server with `--check-runtime` to verify the configured origin, verified TLS and role privileges without starting a worker or modifying data. Any failure blocks promotion. A preview without an isolated database serves discovery and the installer and returns 503 for database routes. Never copy production credentials into a preview.
+The Vercel Go build compiles the Linux server and embeds the signed install.sh from the [agent release](https://github.com/shady-labs/downbad-agent/releases/tag/v1.3.1). Verify the release signature and each SHA-256 entry. Compare the script with the tagged module output before replacing the three files in internal/service/agentrelease and updating the expected tag and digest test. The agent release owns its Docker build toolchain. Run `go mod verify` and compare the served /install.sh with the reviewed release. Exercise claim and report tests against the local fixture before deployment. `go run -buildvcs=false ./cmd/build` runs the existing guarded migration hook after compilation. Production runs the compiled server with `--check-runtime` to verify the configured origin, verified TLS and role privileges without starting a worker or modifying data. Any failure blocks promotion. A preview without an isolated database serves discovery and the installer and returns 503 for database routes. Never copy production credentials into a preview.
 
 Keep a single Supabase Cron posting to the same protected endpoint every 30 seconds. Do not set `OVERLINE_LOCAL_WORKER` on Vercel. Verify the preview build and installer, then check the production Git SHA, migration log, runtime preflight, signed-out session, admin redirect, public status feed and health over at least 90 seconds. For a regression restore the previous ready API deployment using Vercel rollback. Preserve the existing database, pilot router and scheduler. See [release instructions](../RELEASING.md).

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Keep compatible Go updates moving while URL parser, WebAuthn and x/term minor upgrades await separate review.
+- Build with Go 1.27.5. Resume URL parser and terminal updates after migrating the parser module and checking saved target identity.
 
 - Pin the signed v1.3.1 Docker installer for new Linux installs. Existing reporters keep their credentials and behavior.
 

@@ -1,14 +1,10 @@
 # down bad API handoff
 
-## Go dependency maintenance
+## Go 1.27.5 maintenance
 
-[The updater](https://github.com/shady-labs/downbad-infra/actions/runs/51856478126) hit a module path mismatch. [The grouped build](https://github.com/shady-labs/downbad-infra/actions/runs/51856608144) independently failed compiling passkey code. The configuration change leaves go.mod, go.sum, production code and the monthly schedule unchanged. Remove each minor update exception as its prerequisite clears.
+The API, worker, CLI and Docker build use Go 1.27.5. CI and Vercel read go.mod. The URL parser moved to github.com/nationallibraryofnorway/whatwg-url v0.9.2 and x/term to v0.49.0. Both resume monthly updates. Preserve target identity, including internationalized hosts and encoded paths. Review WebAuthn separately before lifting its minor update exception.
 
-- Move the URL parser import and module together to github.com/nationallibraryofnorway/whatwg-url. Upstream retracted v0.7.0. The available v0.8 and v0.9 releases require Go 1.27. Test URL normalization and target validation before migrating.
-- WebAuthn v0.18.2 needs Go 1.26 and a reviewed passkey integration change. Rehearse sign-in, backup registration and cancellation with disposable accounts.
-- x/term v0.46.0 needs Go 1.26. Check native CLI builds and installers after a compatible toolchain is approved.
-
-A disposable Go 1.25.12 checkout passed vet and tests with CBOR v2.10.0 and pgx v5.13.0 together. After the configuration lands, verify a fresh Dependabot run and inspect the regenerated diff before considering upgrades. Reverting the configuration restores the previous update policy.
+Local Go module verification, vet, the TLS PostgreSQL race and worker suite, preview build, six CLI builds and shell installer checks passed. Docker uses a pinned multi-platform builder. Include the embedded installer files in its build context. Verify the production SHA, unchanged migration ledger and advancing readings beyond 90 seconds. Roll back the deployment if required. No new migrations or changes to existing downloads in this step.
 
 ## Sprint 4.7 · Verified installer promotion
 

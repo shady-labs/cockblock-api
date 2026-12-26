@@ -184,3 +184,13 @@ func TestPinnedRequestsAndWebhookTransport(t *testing.T) {
 		})
 	}
 }
+
+func TestEndpointCanonicalIdentity(t *testing.T) {
+	// Reopening a saved target must preserve its identity and query order.
+	const saved = "https://xn--bcher-kva.example/a%2Fb?key=one&key=two"
+	for _, input := range []string{saved, "HTTPS://Bücher.Example:443/a%2Fb?key=one&key=two"} {
+		if got, err := Endpoint(input); err != nil || got != saved {
+			t.Errorf("Endpoint(%q) = %q, %v, want %q", input, got, err, saved)
+		}
+	}
+}

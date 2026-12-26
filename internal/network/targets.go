@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	whatwg "github.com/nlnwa/whatwg-url/url"
+	whatwg "github.com/nationallibraryofnorway/whatwg-url/url"
 )
 
 // Endpoint canonicalizes before validating IPs so alternate IPv4 spellings,

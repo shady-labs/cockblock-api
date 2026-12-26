@@ -1,6 +1,6 @@
 # down bad CLI
 
-For prebuilt downloads see [verified installation](#verified-installation-and-recovery). To build from source use Go 1.25 or newer in a reviewed checkout. Add the Go binary directory to your PATH.
+For prebuilt downloads see [verified installation](#verified-installation-and-recovery). To build from source use Go 1.27.5 or newer in a reviewed checkout. Add the Go binary directory to your PATH.
 
 ```sh
 go install ./cmd/downbad

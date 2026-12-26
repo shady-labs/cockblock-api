@@ -7,3 +7,7 @@
 !supabase/migrations/*.sql
 !supabase/baseline.sha256
 **/*_test.go
+!internal/cliinstall/SERVED_VERSION
+!internal/cliinstall/install.sh
+!internal/cliinstall/install.ps1
+!internal/service/agentrelease/install.sh
