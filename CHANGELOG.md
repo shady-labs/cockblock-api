@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an opt-in synthetic radar encoder, loopback HTTP and refresh baseline with allocation counts. Record the rejected serialized-cache experiment; retain the existing runtime cache and response behavior.
+
 - Support single-location HTTP checks with signed remote observations and separate coverage gaps. See [HTTP locations](https://github.com/shady-labs/downbad-infra/issues/125).
 
 - On opening, reopening or pushing to a PR, warn when the handoff, README or changelog lacks an update.
