@@ -1,0 +1,45 @@
+name: Documentation reminder
+on:
+  pull_request:
+    branches: [master]
+    types: [opened, reopened, synchronize, ready_for_review, edited]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  docs:
+    name: Check handoff and docs (advisory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Review changed files without checking out PR code
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          FILE_COUNT: ${{ github.event.pull_request.changed_files }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only fixed document names reach annotations, never PR-controlled paths.
+          required='["HANDOFF.md","README.md","CHANGELOG.md"]'
+          if ! pages=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100") ||
+             ! missing=$(jq -er --argjson docs "$required" --argjson count "$FILE_COUNT" '
+               add as $files |
+               if ($files | length) != $count then error("Incomplete PR diff")
+               else ($docs - [$files[] | select(.status != "removed" and .additions > 0) | .filename]) | join(", ")
+               end' <<< "$pages"); then
+            note="Could not verify the full PR diff. Review HANDOFF.md, README.md and CHANGELOG.md manually."
+          elif [[ -n "$missing" ]]; then
+            note="Missing documentation updates: $missing. Add relevant changes before merging."
+          else
+            note=""
+          fi
+
+          if [[ -n "$note" ]]; then
+            echo "::warning title=Documentation review::$note"
+            echo "### Documentation review" >> "$GITHUB_STEP_SUMMARY"
+            echo "$note" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "All three documentation files have additions in this PR." >> "$GITHUB_STEP_SUMMARY"
+          fi
