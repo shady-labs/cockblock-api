@@ -6,13 +6,13 @@
 
 Local verification passed with Go 1.27.5, vet, the preview build, CLI packaging and shell checks, and the TLS PostgreSQL 17 race suite. Rehearsed the previous API at `0808545` before and after migration, including the worker. The integration tests cover dashboard isolation, policy retention, legacy reports, rejected metadata and revocation.
 
-Release order is API, verified v1.4.0 release, then installer pins and web. This change keeps the signed v1.3.2 installer. Before promotion check hosted CI, independent review and the preview SHA. After merge verify migration 016 and preflight, worker health after 90 seconds, 401 on unauthenticated update reads and unchanged installer bytes. Roll back the executable only if necessary. Do not revert applied SQL.
+## Verified agent v1.4.0 distribution
 
-## Verified Go 1.27.5 downloads
+Migration 016 went live with API 995fa81. Runtime preflight and worker checks passed. The gateway at 63d640a forwards build metadata only on reports. Disposable Chrome, TLS PostgreSQL and real API checks kept two readings on a single server across the simulated client change. Reviewed policy permissions and token boundaries independently.
 
-The Go and WebAuthn rollouts are live. The Linux one-liner embeds the signed agent v1.3.2 installer. The CLI installer selects v1.1.2. Verified the agent manifest, installer and module, the CLI build attestation from GitHub, and all twelve binary digests. Go build metadata confirms Go 1.27.5 across both releases. Existing machines keep their installed version. Users can upgrade the CLI without changing their workspace.
+The agent [v1.4.0 release](https://github.com/shady-labs/downbad-agent/releases/tag/v1.4.0) passed the hosted lifecycle checks. Verified the release commit, all nine files, Ed25519 signature, clean module and generated script before adoption. Compare the public /install.sh on the pilot and API to SHA-256 85919f10b7c46831c258858cb06233f65d8244f6d52299efc478c17254598e52. CLI remains v1.1.2. Use an existing server’s Agent updates command for an in-place transition. Never re-enroll a working machine.
 
-After deployment compare the live Linux script to SHA-256 52f63f36b347cadf6de69dece328d21c41245e831e66f4ad3c651bf0185da6df. Verify both CLI installer routes and the six web guide digests. Check that API and worker remain healthy for over 90 seconds. For distribution rollback, restore the previous signed v1.3.1 agent bundle and CLI served version v1.1.1 together with the matching web pins. Do not move release tags.
+Verify preview and production SHAs, installer bytes, worker progress over 90 seconds and both web guides. Restore the previous v1.3.2 distribution and matching web pins if necessary. Keep the backward-compatible API and migration. Managed hosts can pause automatic application and wait for a higher signed fix. Never change tags.
 
 ## Passkey maintenance and CLI v1.1.2
 
