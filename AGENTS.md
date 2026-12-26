@@ -1,5 +1,9 @@
 # down bad API
 
+## Agent lifecycle
+
+Keep version evidence on accepted reports, helper observations on the server token and desired policy on the signed-in dashboard. Never turn the policy into a command, URL or arbitrary release selector. Preserve headerless reporting, local updater opt-in for existing hosts and the existing server identity. Test token revocation, tenant boundaries, UTC windows and the previous API against the migrated schema. Deploy the compatible API before promoting release pins.
+
 ## Sprint 4.7 safeguards
 
 Review [the quality contracts](docs/reliability.md) before changing monitor edits, server enrollment, webhook dispatch or backup passkeys. Maintain separate clocks for request generation, observation and cycle completion. Keep expired enrollment recovery fenced by workspace, ID, name, original ticket and empty history. Require independent review for changes to passkey verification. Keep one browser-only assertion path through go-webauthn, preserve required presence and user verification, and run TestStoredMLDSA44Assertion alongside the database-backed ES256 ceremonies. Rehearse the previous executable against the new migration before promotion.

@@ -1,5 +1,13 @@
 # down bad API handoff
 
+## Agent lifecycle API
+
+[Lifecycle contract](docs/reliability.md#agent-lifecycle) covers the two host calls, dashboard settings and accepted version header. Migration 016 adds per-machine policy, last build and helper status on the existing server row. Existing agents stay unmanaged until someone schedules a helper locally. Keep the original server identity and bearer. A helper status or check request alone cannot establish a healthy upgrade.
+
+Local verification passed with Go 1.27.5, vet, the preview build, CLI packaging and shell checks, and the TLS PostgreSQL 17 race suite. Rehearsed the previous API at `0808545` before and after migration, including the worker. The integration tests cover dashboard isolation, policy retention, legacy reports, rejected metadata and revocation.
+
+Release order is API, verified v1.4.0 release, then installer pins and web. This change keeps the signed v1.3.2 installer. Before promotion check hosted CI, independent review and the preview SHA. After merge verify migration 016 and preflight, worker health after 90 seconds, 401 on unauthenticated update reads and unchanged installer bytes. Roll back the executable only if necessary. Do not revert applied SQL.
+
 ## Verified Go 1.27.5 downloads
 
 The Go and WebAuthn rollouts are live. The Linux one-liner embeds the signed agent v1.3.2 installer. The CLI installer selects v1.1.2. Verified the agent manifest, installer and module, the CLI build attestation from GitHub, and all twelve binary digests. Go build metadata confirms Go 1.27.5 across both releases. Existing machines keep their installed version. Users can upgrade the CLI without changing their workspace.

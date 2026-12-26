@@ -63,6 +63,10 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 		req := r.Clone(r.Context())
 		req.URL.Path = "/v1/" + suffix
 		req.URL.RawPath = ""
+		if req.URL.Path == "/v1/servers" || strings.HasPrefix(req.URL.Path, "/v1/servers/") {
+			agent.Dashboard(w, req, slug)
+			return
+		}
 		workspace(w, req, slug)
 	})
 	if err != nil {
@@ -98,7 +102,7 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 				return
 			}
 			w.WriteHeader(204)
-		case r.Method == "POST" && (path == "/v1/agent/report" || path == "/v1/agent/claim"):
+		case path == "/v1/agent/updates" || r.Method == "POST" && (path == "/v1/agent/report" || path == "/v1/agent/claim"):
 			agent.Serve(w, r, "")
 		case path == "/openapi.json" && r.Method == "GET":
 			mcp.OpenAPI(w, r)

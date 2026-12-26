@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add per-machine update preferences and check requests in Infrastructure. The agent can report its version and updater status separately. Older agents keep reporting without a reinstall.
+
 - Serve verified agent v1.3.2 and CLI v1.1.2 installers built with Go 1.27.5. Existing installations stay on their current version.
 
 - Upgrade go-webauthn to v0.18.2, use its built-in verifier for existing passkeys and resume monthly WebAuthn updates.
