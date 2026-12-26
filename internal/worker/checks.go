@@ -5,11 +5,13 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"os"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/shady-labs/cockblock-api/internal/network"
+	"github.com/shady-labs/cockblock-api/internal/regional"
 )
 
 type monitor struct {
@@ -20,11 +22,12 @@ type monitor struct {
 	Created, Due                     int64
 	Heartbeat                        *int64
 	Failures                         int
-	State, Lease                     string
+	State, Lease, Region             string
+	LeaseUntil                       int64
 }
 
 const monitorFields = `m.workspace,m.id,m.name,m.kind,m.target,m.period,m.timeout,m.slow,m.threshold,
-m.published,m.paused,m.created,m.due,m.heartbeat,m.failures,m.state,COALESCE(m.lease,'')`
+m.published,m.paused,m.created,m.due,m.heartbeat,m.failures,m.state,COALESCE(m.lease,''),m.region,COALESCE(m.lease_until,0)`
 
 func (w *Worker) claimMonitors(ctx context.Context, workspace string, now time.Time, limit int, active ...string) ([]monitor, error) {
 	rows, err := w.pool.Query(ctx, `WITH ready AS (
@@ -61,9 +64,29 @@ func probe(ctx context.Context, m monitor, now time.Time) network.Result {
 		}
 	}
 	if m.Target == nil {
+		if m.Kind == "http" {
+			return network.Result{}
+		}
 		return network.Result{State: "down", Detail: "Invalid URL"}
 	}
-	return network.Probe(ctx, m.Kind, *m.Target, time.Duration(m.Timeout)*time.Second, m.Slow)
+	if m.Kind == "http" && m.Region != regional.Default {
+		return regional.Check(ctx, m.Region, *m.Target, m.Timeout, m.Slow)
+	}
+	actual := os.Getenv("VERCEL_REGION")
+	if m.Kind == "http" && (actual != "" || os.Getenv("VERCEL") != "") && actual != m.Region {
+		return network.Result{}
+	}
+	result := network.Probe(ctx, m.Kind, *m.Target, time.Duration(m.Timeout)*time.Second, m.Slow)
+	if ctx.Err() != nil {
+		return network.Result{}
+	}
+	if m.Kind == "http" {
+		result.Region = actual
+		if actual == "" {
+			result.Region = "local"
+		}
+	}
+	return result
 }
 
 func (m monitor) next(result network.Result, now int64) (state string, failures int, due int64, event string) {
@@ -110,20 +133,38 @@ func (w *Worker) recordCheck(ctx context.Context, snapshot monitor, result netwo
 		if err != nil {
 			return err
 		}
-		if m.Lease == "" || m.Lease != snapshot.Lease {
+		if m.Lease == "" || m.Lease != snapshot.Lease || m.LeaseUntil <= now {
 			return nil
 		}
-		if m.Paused || m.Due != snapshot.Due || !same(m.Target, snapshot.Target) || !same(m.Heartbeat, snapshot.Heartbeat) {
+		if m.Paused || m.Region != snapshot.Region || m.Timeout != snapshot.Timeout || m.Slow != snapshot.Slow || m.Period != snapshot.Period || m.Due != snapshot.Due || !same(m.Target, snapshot.Target) || !same(m.Heartbeat, snapshot.Heartbeat) {
 			_, err = tx.Exec(ctx, "UPDATE overline.monitors SET lease=NULL,lease_until=NULL WHERE workspace=$1 AND id=$2", m.Workspace, m.ID)
 			return err
 		}
 		state, failures, due, event := m.next(result, now)
-		_, err = tx.Exec(ctx, `INSERT INTO overline.checks(workspace,monitor,time,state,latency,detail)
-    VALUES($1,$2,$3,$4,$5,$6)`, m.Workspace, m.ID, now, result.State, result.Latency, result.Detail)
+		if m.Region != regional.Default {
+			due = now + int64(m.Period)*1000
+		}
+		var actual, slow, code, duration any
+		if m.Kind == "http" {
+			local := m.Region == regional.Default && result.Region == "local" && os.Getenv("VERCEL") == "" && os.Getenv("VERCEL_REGION") == ""
+			if result.State == "" || (!local && result.Region != m.Region) {
+				_, err = tx.Exec(ctx, `UPDATE overline.monitors SET due=$3,coverage_gap=$4,lease=NULL,lease_until=NULL WHERE workspace=$1 AND id=$2`, m.Workspace, m.ID, due, now)
+				return err
+			}
+			if !local {
+				actual = result.Region
+			}
+			slow, duration = m.Slow, result.Duration
+			if result.Code > 0 {
+				code = result.Code
+			}
+		}
+		_, err = tx.Exec(ctx, `INSERT INTO overline.checks(workspace,monitor,time,state,latency,detail,probe_region,slow_ms,http_status,duration_ms)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, m.Workspace, m.ID, now, result.State, result.Latency, result.Detail, actual, slow, code, duration)
 		if err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE overline.monitors SET state=$3,failures=$4,due=$5,checked=$6,lease=NULL,lease_until=NULL
+		_, err = tx.Exec(ctx, `UPDATE overline.monitors SET state=$3,failures=$4,due=$5,checked=$6,coverage_gap=NULL,lease=NULL,lease_until=NULL
     WHERE workspace=$1 AND id=$2`, m.Workspace, m.ID, state, failures, due, now)
 		if err != nil || event == "" {
 			return err
@@ -187,4 +228,14 @@ func enqueue(ctx context.Context, tx pgx.Tx, workspace, hook, event string, data
 	_, err = tx.Exec(ctx, `INSERT INTO overline.outbox(workspace,id,subscription,event,payload,due,created)
  VALUES($1,$2,$3,$4,$5,$6,$6)`, workspace, id, hook, event, string(payload), now)
 	return err
+}
+
+// One durable dispatch slot per remote region across edits and concurrent ticks.
+func (w *Worker) reserve(ctx context.Context, m monitor) (bool, error) {
+	if m.Kind != "http" || m.Region == regional.Default {
+		return true, nil
+	}
+	tag, err := w.pool.Exec(ctx, `INSERT INTO overline.runtime(key,value) VALUES($1,$2)
+ ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE overline.runtime.value <= excluded.value-$3`, "probe_"+m.Region, w.now().UnixMilli(), regional.Interval*1000)
+	return tag.RowsAffected() == 1, err
 }

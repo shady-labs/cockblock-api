@@ -18,7 +18,7 @@ type reader struct {
 	workspace string
 }
 
-const columns = `m.id,m.name,m.kind,m.target,m.state,m.period,m.timeout,m.slow,
+const columns = `m.id,m.name,m.kind,CASE WHEN m.kind='http' THEN m.region ELSE '' END,m.coverage_gap,m.target,m.state,m.period,m.timeout,m.slow,
 	m.threshold,m.published,m.paused,m.checked,m.created,
  CASE WHEN w.page_enabled AND m.published THEN
    CASE WHEN c.id IS NULL THEN 'status' ELSE 'both' END
@@ -36,7 +36,7 @@ func scanMonitor(row scanner, includeRecent bool) (monitorapi.Monitor, error) {
 	var item monitorapi.Monitor
 	var recent []byte
 	fields := []any{
-		&item.ID, &item.Name, &item.Type, &item.Target, &item.Status, &item.IntervalSeconds,
+		&item.ID, &item.Name, &item.Type, &item.Region, &item.CoverageGap, &item.Target, &item.Status, &item.IntervalSeconds,
 		&item.TimeoutSeconds, &item.SlowMS, &item.FailureThreshold, &item.Published, &item.Paused,
 		&item.CheckedAt, &item.CreatedAt, &item.Visibility,
 	}
@@ -50,6 +50,9 @@ func scanMonitor(row scanner, includeRecent bool) (monitorapi.Monitor, error) {
 		item.Status = "paused"
 	}
 	item.Freshness = observation(item.Status, item.CheckedAt, &item.IntervalSeconds, time.Now().UnixMilli())
+	if item.CoverageGap != nil && !item.Paused {
+		item.Freshness = "stale"
+	}
 	if includeRecent {
 		var samples []monitorapi.Sample
 		if err := json.Unmarshal(recent, &samples); err != nil {
@@ -98,7 +101,7 @@ func (r reader) Get(_ context.Context, id string) (monitorapi.Monitor, error) {
 }
 
 func (r reader) History(_ context.Context, id string, limit int, before int64) ([]monitorapi.Check, error) {
-	rows, err := r.tx.Query(r.ctx, `SELECT time,state,latency,detail FROM overline.checks
+	rows, err := r.tx.Query(r.ctx, `SELECT time,state,latency,detail,probe_region,slow_ms,http_status,duration_ms FROM overline.checks
 		WHERE workspace=$1 AND monitor=$2 AND time<$3 ORDER BY time DESC LIMIT $4`, r.workspace, id, before, limit)
 	if err != nil {
 		return nil, err
@@ -107,7 +110,7 @@ func (r reader) History(_ context.Context, id string, limit int, before int64) (
 	items := make([]monitorapi.Check, 0)
 	for rows.Next() {
 		var item monitorapi.Check
-		if err := rows.Scan(&item.Time, &item.State, &item.Latency, &item.Detail); err != nil {
+		if err := rows.Scan(&item.Time, &item.State, &item.Latency, &item.Detail, &item.Region, &item.SlowMS, &item.HTTPStatus, &item.DurationMS); err != nil {
 			return nil, err
 		}
 		items = append(items, item)

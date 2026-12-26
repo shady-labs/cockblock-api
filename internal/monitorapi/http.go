@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"github.com/shady-labs/cockblock-api/internal/apihttp"
+	"github.com/shady-labs/cockblock-api/internal/regional"
 )
 
 var (
@@ -43,7 +44,7 @@ func ServeScopedRead(w http.ResponseWriter, r *http.Request, scope func(context.
 			if items == nil {
 				items = []Monitor{}
 			}
-			result = itemList[Monitor]{Items: items}
+			result = itemList[Monitor]{Items: items, RemoteRegions: regional.Available()}
 			return err
 		}
 
@@ -100,7 +101,8 @@ func routeKind(list bool, match []string) string {
 }
 
 type itemList[T any] struct {
-	Items []T `json:"items"`
+	Items         []T      `json:"items"`
+	RemoteRegions []string `json:"remoteRegions,omitempty"`
 }
 
 type errorBody struct {

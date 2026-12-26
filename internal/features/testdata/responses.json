@@ -35,6 +35,7 @@
     "status": "pending",
     "target": "https://example.org/",
     "timeoutSeconds": 8,
+    "region": "iad1",
     "type": "http"
   },
   {
@@ -53,6 +54,7 @@
     "status": "paused",
     "target": "https://example.org/",
     "timeoutSeconds": 8,
+    "region": "iad1",
     "type": "http"
   },
   {
@@ -78,6 +80,7 @@
         "status": "paused",
         "target": "https://example.org/",
         "timeoutSeconds": 8,
+        "region": "iad1",
         "type": "http",
         "visibility": "private"
       }
@@ -96,6 +99,7 @@
     "status": "pending",
     "target": "https://example.org/health",
     "timeoutSeconds": 8,
+    "region": "iad1",
     "type": "http"
   },
   {

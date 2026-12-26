@@ -10,6 +10,8 @@ var (
 )
 
 type Monitor struct {
+	Region           string    `json:"region,omitempty"`
+	CoverageGap      *int64    `json:"coverageGap,omitempty"`
 	Freshness        string    `json:"freshness,omitempty"`
 	ID               string    `json:"id"`
 	Name             string    `json:"name"`
@@ -35,6 +37,10 @@ type Sample struct {
 }
 
 type Check struct {
+	Region     *string `json:"region,omitempty"`
+	HTTPStatus *int    `json:"httpStatus,omitempty"`
+	DurationMS *int    `json:"durationMs,omitempty"`
+	SlowMS     *int    `json:"slowMs,omitempty"`
 	Sample
 	Detail string `json:"detail"`
 }

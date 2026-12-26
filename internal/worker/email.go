@@ -252,7 +252,7 @@ func (w *Worker) inspectEmail(ctx context.Context, workspace string, now int64) 
 		loaded := map[string][]emailResource{}
 		for _, rule := range rules {
 			if _, ok := loaded[rule.Source]; !ok {
-				query := `SELECT id,name,state,'[]'::jsonb FROM overline.monitors WHERE workspace=$1 AND NOT paused AND checked IS NOT NULL AND state IN ('operational','degraded','down') ORDER BY id FOR SHARE`
+				query := `SELECT id,name,state,'[]'::jsonb FROM overline.monitors WHERE workspace=$1 AND NOT paused AND coverage_gap IS NULL AND checked IS NOT NULL AND state IN ('operational','degraded','down') ORDER BY id FOR SHARE`
 				if rule.Source == "servers" {
 					query = "SELECT id,name,'',history FROM overline.servers WHERE workspace=$1"
 				}
