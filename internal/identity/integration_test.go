@@ -200,7 +200,9 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		created := request("", "/app/auth/register/verify", credential(object{"clientDataJSON": encode(client("create", data)), "attestationObject": encode(att)}), 201, opts.Result().Cookies()[0])
+		registration := credential(object{"clientDataJSON": encode(client("create", data)), "attestationObject": encode(att)})
+		registration["clientExtensionResults"] = object{"credProps": object{"rk": true}}
+		created := request("", "/app/auth/register/verify", registration, 201, opts.Result().Cookies()[0])
 		session := parse(request(created.Result().Cookies()[0].Value, "/app/auth/session", nil, 200))
 		slug := session["workspace"].(object)["slug"]
 		defer exec("DELETE FROM overline.workspaces WHERE slug=$1", slug)
