@@ -134,6 +134,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	token := cookie(r, h.sessionName)
 	var err error
 	switch {
+	case path == "/app/api/email-verification":
+		err = h.confirmEmail(w, r)
 	case strings.HasPrefix(path, "/app/api/") || path == "/app/api":
 		var workspace object
 		workspace, err = h.workspace(ctx, token)
@@ -142,6 +144,10 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			// Always derive scope from the session. Older clients omit the assertion.
 			if expected := r.Header.Values("X-Downbad-Workspace"); len(expected) != 0 && (len(expected) != 1 || expected[0] != workspace["slug"]) {
 				err = fail(403, "Workspace changed. Reload before continuing.")
+				break
+			}
+			if strings.HasPrefix(path, "/app/api/email-alerts") && len(r.Header.Values("X-Downbad-Workspace")) != 1 {
+				err = fail(403, "Reload the workspace before managing email alerts.")
 				break
 			}
 			if path == "/app/api/links" && r.Method == http.MethodPost && len(r.Header.Values("X-Downbad-Workspace")) != 1 {

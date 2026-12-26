@@ -112,6 +112,8 @@ func serveResource(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, w
 		q.tx = tx
 		var err error
 		switch resource {
+		case "email-alerts":
+			response, err = q.emailAlerts()
 		case "links":
 			response, err = q.links()
 		case "deployments":

@@ -1,5 +1,15 @@
 # down bad API handoff
 
+## Sprint 4.10 · Verified email alerts
+
+[Operating guide](docs/email-alerts.md) · [Existing multi-channel backlog](https://github.com/shady-labs/downbad-infra/issues/42). This increment covers private email rules only. Keep public subscriptions and other channels separate. The release does not change agent or CLI versions.
+
+Deploy migration 019 with the guarded API build. Check the applied list, runtime permissions, signed installer bytes and worker progress after 90 seconds. Deploy web then skills. Keep the existing webhooks. Verify sender activation separately using an approved inbox. Tests exercise a fake provider, never actual customer delivery. Without production-only BREVO_API_KEY and BREVO_SENDER_EMAIL, email stays disabled. Removing the settings and redeploying stops the sender. Roll back the web before API binaries, retain 019.
+
+Vercel metadata confirmed both settings on Production only. The sender is verified in Brevo with a free mailbox domain warning. Before depending on it for incidents, test confirmation, a rule notification and recovery in an approved inbox. Authenticate the eventual sending domain. Fake delivery, CLI checks and the previous-executable rehearsal passed against disposable fixtures.
+
+The independent review covered recipient boundaries, check history, missing telemetry, cancellation and recovery after cooldown. Keep the regression tests and disposable TLS database rehearsal with the previous API. Alert evaluation uses server reports and confirmed monitor states. Provider acknowledgement can precede a bounce. Do not claim inbox delivery from it.
+
 ## Agent v1.5.0
 
 [Release](https://github.com/shady-labs/downbad-agent/releases/tag/v1.5.0) from a804831212a3b8fa9fc237d9862c654484b64b58. Verified the signature, all nine asset digests and a clean module rebuild of the six executables and installer. The install.sh SHA-256 is `391d2cc0d7113e2beeb76f830a21faf96d9a8090d3b32f0eb5b773c89c820bd4`. Keep the signed manifest, detached signature and embedded installer together.

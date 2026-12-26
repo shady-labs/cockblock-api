@@ -138,6 +138,9 @@ func (h *handler) admin(w http.ResponseWriter, r *http.Request, token, path stri
 		return err
 	}
 	if api {
+		if r.URL.EscapedPath() != r.URL.Path || strings.HasPrefix(match[2], "/api/email-") {
+			return missing
+		}
 		if r.Method == "GET" && match[2] == "/api/workspace" {
 			apihttp.JSON(w, 200, object{"slug": tenant.Slug, "name": tenant.Name, "selfServe": tenant.SelfServe, "expires": tenant.Expires})
 			return nil

@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/shady-labs/cockblock-api/internal/emaildelivery"
 	"github.com/shady-labs/cockblock-api/internal/network"
 	"github.com/shady-labs/cockblock-api/internal/outbox"
 	"github.com/shady-labs/cockblock-api/internal/postgres"
@@ -25,6 +26,7 @@ const (
 type Worker struct {
 	pool  *pgxpool.Pool
 	queue outbox.Queue
+	email *emaildelivery.Sender
 	send  outbox.Sender
 	probe func(context.Context, monitor, time.Time) network.Result
 	now   func() time.Time
@@ -44,7 +46,7 @@ type job struct {
 }
 
 func New(pool *pgxpool.Pool) *Worker {
-	return &Worker{pool: pool, queue: postgres.FromPool(pool), send: network.Send, probe: probe, now: time.Now, gate: make(chan struct{}, 1)}
+	return &Worker{pool: pool, email: emaildelivery.New(), queue: postgres.FromPool(pool), send: network.Send, probe: probe, now: time.Now, gate: make(chan struct{}, 1)}
 }
 
 // Pulse schedules a local daemon cycle. The context must outlive this call.
@@ -155,6 +157,15 @@ func (w *Worker) cycle(ctx context.Context) error {
 		return err
 	}
 	now := w.now()
+	// Email shares the global delivery budget, but Brevo latency or a
+	// temporary database error must not prevent checks and webhook dispatch.
+	if w.email != nil && !now.Before(w.inspectAt) {
+		_, n, _ := w.capacity("")
+		if n = min(3, n); n > 0 {
+			cursor := w.cursor
+			w.start("", "", n, func() error { return w.emailCycle(ctx, now, cursor, n) })
+		}
+	}
 	for i := range tenants {
 		workspace := tenants[(w.cursor+i)%len(tenants)]
 		if !now.Before(w.pruneAt) {
@@ -201,6 +212,12 @@ func (w *Worker) cycle(ctx context.Context) error {
 		w.inspectAt = now.Add(10 * time.Second)
 	}
 	if !now.Before(w.pruneAt) {
+		if _, err := w.pool.Exec(ctx, "DELETE FROM overline.email_quota WHERE day<$1", now.UTC().AddDate(0, 0, -2).Format(time.DateOnly)); err != nil {
+			return err
+		}
+		if _, err := w.pool.Exec(ctx, "DELETE FROM overline.email_limits WHERE started<$1", now.Add(-48*time.Hour).UnixMilli()); err != nil {
+			return err
+		}
 		w.pruneAt = now.Add(time.Hour)
 	}
 	if !now.Before(w.seenAt) {
@@ -221,6 +238,7 @@ func (w *Worker) prune(ctx context.Context, workspace string, now time.Time) err
 	cutoff := now.Add(-30 * 24 * time.Hour).UnixMilli()
 	for _, query := range []string{
 		"DELETE FROM overline.assistant_events WHERE workspace=$1 AND created<$2",
+		"DELETE FROM overline.email_outbox WHERE workspace=$1 AND created<$2",
 		"DELETE FROM overline.assistant_plans WHERE workspace=$1 AND expires<$2",
 	} {
 		if _, err := w.pool.Exec(ctx, query, workspace, cutoff); err != nil {
