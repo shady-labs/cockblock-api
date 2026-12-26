@@ -18,7 +18,9 @@ MCP asks assistants to use native choices before submitting a proposal, with exp
 
 ## Connect a machine
 
-[Monitor this machine](https://cockblock.vercel.app/#ai) installs a local metrics agent. Verify the hostname, OS and workspace and explicitly approve in your browser within five minutes. Windows and macOS use native services. Linux uses Docker. The agent keeps reporting when you close the browser. This does not connect an assistant. MCP requires its own authorization. A CLI login and an API key are optional for other workflows.
+Decide what to watch before [starting setup](https://cockblock.vercel.app/#ai). Add a monitor to check a URL or TCP endpoint. For CPU, memory, disk or network metrics, run the agent **on the intended machine**. For a remote server such as an EC2 instance, confirm the exact host and use an authorized session there. Sign up if you are new. You can approve the remote request from a different device. Verify the hostname, OS and workspace and explicitly approve in your browser within five minutes. Windows and macOS use native services. Linux uses Docker. The agent keeps reporting when you close the browser. This does not connect an assistant. MCP requires its own authorization. A CLI login and an API key are optional for other workflows.
+
+Open Infrastructure in the workspace you approved and verify the first report from that server. For both kinds of monitoring, add the endpoint check separately and [link it to the server](docs/reliability.md#monitor-and-server-links). Each side keeps its own health and alerts. Links are optional and private.
 
 ### Agent updates
 
@@ -130,7 +132,7 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 │   ├── apihttp/             HTTP response helpers
 │   ├── identity/            Passkeys, workspaces and administration
 │   ├── agents/              Enrollment, telemetry and update policy
-│   ├── features/            Monitor, incident, status and webhook operations
+│   ├── features/            Monitor, server link, incident, status and webhook operations
 │   ├── monitorapi/          Workspace-scoped monitor reads
 │   ├── publicapi/           Health, public snapshots and heartbeat ingestion
 │   ├── postgres/            Verified TLS pool and data access
@@ -149,6 +151,7 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 
 | Method and route | Behavior |
 | --- | --- |
+| `GET, POST /app/api/links` | List, link or unlink monitor and server IDs in the signed-in dashboard workspace |
 | `GET /v1/radar` | Public read-only feed for the curated pilot monitors |
 | `GET, POST /v1/servers` | List private server histories or register a server with a name. Creation returns a reporting token once, or a single-use 15-minute code with `"install": true`. |
 | `GET /install.sh` | Download the Linux Docker installer with embedded agent build inputs |

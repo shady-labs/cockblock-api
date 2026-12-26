@@ -85,6 +85,30 @@ func checkAssistant(t *testing.T, request assistantRequest, exec func(string, ..
 		if !strings.Contains(exchange(d, "machine", 200), "reported") {
 			t.Fatal("report not verified")
 		}
+		// A reported installation resolves to one server in the approving
+		// workspace. A web monitor or link is never created as a side effect.
+		var progress struct{ ServerID, Stage, Workspace string }
+		if json.Unmarshal([]byte(request("GET", base+"/requests/"+d.ID, first, "", "", origin, 200, owner)), &progress) != nil || progress.Stage != "reported" || progress.Workspace != owner || progress.ServerID == "" {
+			t.Fatal("missing reported server identity")
+		}
+		var hosts struct {
+			Items []struct {
+				ID, Name, EnrollmentState string
+				History                   []json.RawMessage
+			}
+		}
+		if json.Unmarshal([]byte(request("GET", "/app/api/servers", first, "", "", origin, 200, owner)), &hosts) != nil {
+			t.Fatal("invalid host inventory")
+		}
+		found := 0
+		for _, host := range hosts.Items {
+			if host.ID == progress.ServerID && host.Name == "test-"+platform && host.EnrollmentState == "active" && len(host.History) == 1 {
+				found++
+			}
+		}
+		if found != 1 || strings.Contains(request("GET", "/app/api/monitors", first, "", "", origin, 200, owner), "test-"+platform) || strings.Contains(request("GET", "/app/api/links", first, "", "", origin, 200, owner), progress.ServerID) {
+			t.Fatal("machine enrollment missing in Infrastructure or created an unexpected monitor association")
+		}
 		dup := begin()
 		decide(dup, owner, "approve", dup.Code, 200)
 		exchange(dup, "machine", 409)

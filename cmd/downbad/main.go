@@ -40,7 +40,7 @@ const help = `down bad CLI • append --json for compact machine output
   apply --dry-run                 Same as plan
   apply --yes                     Apply without deleting unrelated resources
   Target changes require replace_from matching the previous URL or host.
-  This clears old checks and is blocked during an automatic incident.
+  This clears old checks and server links and is blocked during an automatic incident.
 
 Use DOWNBAD_TOKEN for automation and DOWNBAD_URL to select an HTTPS origin.
 Read https://github.com/shady-labs/cockblock-api/blob/master/docs/cli.md for examples.`

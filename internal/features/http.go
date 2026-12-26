@@ -85,6 +85,11 @@ func Serve(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, workspace
 		monitorapi.ServeScopedRead(w, r, postgres.ScopedMonitorReads(pool, workspace))
 		return
 	}
+	serveResource(w, r, pool, workspace, resource)
+}
+
+func serveResource(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, workspace, resource string) {
+	path := r.URL.EscapedPath()
 	q := request{slug: workspace, method: r.Method, path: path, r: r}
 	// Parse before acquiring the database connection. Some actions (check now,
 	// test delivery) accept an empty body and intentionally skip this parser.
@@ -107,6 +112,8 @@ func Serve(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, workspace
 		q.tx = tx
 		var err error
 		switch resource {
+		case "links":
+			response, err = q.links()
 		case "deployments":
 			response, err = q.deployments()
 		case "monitors":

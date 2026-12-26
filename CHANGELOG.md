@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Link existing endpoint monitors and servers privately in the dashboard. Unlinking keeps both histories. Replacing a monitor target clears its server links along with old checks.
+
 - Add per-machine update preferences and check requests in Infrastructure. The agent can report its version and updater status separately. Older agents keep reporting without a reinstall.
 
 - Serve the verified v1.4.0 Linux installer with scheduled signed updates on new hosts. Existing machines require a local opt-in. The standalone CLI remains on v1.1.2.

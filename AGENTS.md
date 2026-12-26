@@ -1,5 +1,9 @@
 # down bad API
 
+## Sprint 4.8 onboarding
+
+Disambiguate an endpoint check, metrics on a named host, or both. Confirm remote execution on the intended host. Keep enrollment success tied to the exact approved server and an accepted sample. Preserve the [dashboard link contract](docs/reliability.md#monitor-and-server-links), workspace assertions, scoped admin audits and deletion rules. Never infer a link from a hostname, IP address or similar name. Keep associations out of bearer, MCP and public responses. Exercise isolation, replacement, cascade cleanup and prior API compatibility in the disposable database.
+
 ## Agent lifecycle
 
 Keep version evidence on accepted reports, helper observations on the server token and desired policy on the signed-in dashboard. Never turn the policy into a command, URL or arbitrary release selector. Preserve headerless reporting, local updater opt-in for existing hosts and the existing server identity. Test token revocation, tenant boundaries, UTC windows and the previous API against the migrated schema. Deploy the compatible API before promoting release pins.

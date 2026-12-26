@@ -18,7 +18,7 @@ func visitOperation(method, path string) string {
 	}
 	resource, _, _ := strings.Cut(strings.TrimPrefix(path, "/api/"), "/")
 	switch resource {
-	case "deployments", "monitors", "status-page", "incidents", "webhooks", "deliveries", "servers", "infrastructure":
+	case "deployments", "monitors", "status-page", "incidents", "webhooks", "deliveries", "servers", "infrastructure", "links":
 		return method + " /" + resource
 	default:
 		return method + " /other"

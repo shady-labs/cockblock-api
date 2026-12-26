@@ -60,6 +60,15 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 			failure(w, 404, "Resource not found.")
 			return
 		}
+		// Associations are dashboard-only. Never map them onto the bearer API.
+		if suffix == "links" {
+			if len(r.Header.Values("Authorization")) != 0 {
+				failure(w, http.StatusForbidden, "Use a dashboard session.")
+				return
+			}
+			features.ServeDashboardLinks(w, r, pool, slug)
+			return
+		}
 		req := r.Clone(r.Context())
 		req.URL.Path = "/v1/" + suffix
 		req.URL.RawPath = ""
