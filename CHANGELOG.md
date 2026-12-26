@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a shared PR handoff for ongoing work, pending checks and decisions across repos.
+
 - Link the team briefing to the live delivery board and flag the pending India probe decision.
 
 - Give all six transactional email types the down bad header, a prominent action and a plain-text fallback. Show the actual verification deadline in UTC.
