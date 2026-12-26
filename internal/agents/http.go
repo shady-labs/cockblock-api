@@ -38,7 +38,16 @@ func hash(key string) string { sum := sha256.Sum256([]byte(key)); return hex.Enc
 type Server struct{ Pool *pgxpool.Pool }
 
 func (s Server) Serve(w http.ResponseWriter, r *http.Request, slug string) {
-	if err := s.route(w, r, slug); err != nil {
+	respond(w, s.route(w, r, slug, false))
+}
+
+// Dashboard is called only after the origin, session and workspace checks.
+func (s Server) Dashboard(w http.ResponseWriter, r *http.Request, slug string) {
+	respond(w, s.route(w, r, slug, true))
+}
+
+func respond(w http.ResponseWriter, err error) {
+	if err != nil {
 		var problem *features.Error
 		if !errors.As(err, &problem) {
 			problem = &features.Error{Status: 500, Message: "Unexpected service error."}
@@ -49,10 +58,13 @@ func (s Server) Serve(w http.ResponseWriter, r *http.Request, slug string) {
 		apihttp.JSON(w, problem.Status, object{"error": problem.Message})
 	}
 }
-func (s Server) route(w http.ResponseWriter, r *http.Request, slug string) error {
+func (s Server) route(w http.ResponseWriter, r *http.Request, slug string, dashboard bool) error {
 	ctx := r.Context()
 	path := r.URL.EscapedPath()
 	if slug == "" {
+		if path == "/v1/agent/updates" {
+			return s.hostUpdates(w, r)
+		}
 		if r.Method != "POST" {
 			return missing
 		}
@@ -75,12 +87,16 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string) error
 			return nil
 		case "/v1/agent/report":
 			key := reportKey.FindStringSubmatch(r.Header.Get("Authorization"))
-			if key == nil {
+			if key == nil || len(r.Header.Values("Authorization")) != 1 {
 				return invalidToken
 			}
 			body, e := features.Body(r)
 			if e != nil {
 				return e
+			}
+			build, err := agentBuild(r.Header.Values("Downbad-Agent"))
+			if err != nil {
+				return err
 			}
 			data, err := sample(body)
 			if err != nil {
@@ -124,7 +140,11 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string) error
 				if err != nil {
 					return err
 				}
-				_, err = tx.Exec(ctx, "UPDATE overline.servers SET history=$2::jsonb WHERE token_hash=$1", hash(key[1]), string(raw))
+				buildJSON, err := json.Marshal(build)
+				if err != nil {
+					return err
+				}
+				_, err = tx.Exec(ctx, "UPDATE overline.servers SET history=$2::jsonb, agent_build=$3::jsonb WHERE token_hash=$1", hash(key[1]), string(raw), string(buildJSON))
 				return err
 			})
 			if err != nil {
@@ -134,6 +154,13 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string) error
 			return nil
 		}
 		return missing
+	}
+	if dashboard && r.Method == "POST" && strings.HasSuffix(path, "/updates") {
+		match := serverID.FindStringSubmatch(strings.TrimSuffix(path, "/updates"))
+		if match == nil {
+			return missing
+		}
+		return s.savePolicy(w, r, slug, match[1])
 	}
 	if r.Method == "GET" && strings.HasSuffix(path, "/history") {
 		match := serverID.FindStringSubmatch(strings.TrimSuffix(path, "/history"))
@@ -175,12 +202,14 @@ AND created<$4 AND jsonb_array_length(history)=0`, slug, match[1], name, time.No
 		return nil
 	}
 	if path == "/v1/servers" && r.Method == "GET" {
-		rows, err := s.Pool.Query(ctx, `SELECT id,name,history,created,CASE
+		rows, err := s.Pool.Query(ctx, `SELECT id,name,history,created,
+ CASE WHEN $3 THEN coalesce(updater_status,'{}'::jsonb) || coalesce(agent_build,'{}'::jsonb) END,
+ CASE WHEN $3 THEN update_policy END,CASE
  WHEN jsonb_array_length(history)>0 THEN 'active'
  WHEN enrollment_digest=token_hash AND created<$2 THEN 'expired'
  WHEN EXISTS(SELECT FROM overline.device_requests d WHERE d.workspace=s.workspace AND d.server_id=s.id AND d.machine_progress='failed') THEN 'failed'
  WHEN enrollment_digest=token_hash THEN 'unclaimed'
- ELSE 'claimed' END FROM overline.servers s WHERE workspace=$1 ORDER BY created,id`, slug, time.Now().Add(-15*time.Minute).UnixMilli())
+ ELSE 'claimed' END FROM overline.servers s WHERE workspace=$1 ORDER BY created,id`, slug, time.Now().Add(-15*time.Minute).UnixMilli(), dashboard)
 		if err != nil {
 			return err
 		}
@@ -189,11 +218,19 @@ AND created<$4 AND jsonb_array_length(history)=0`, slug, match[1], name, time.No
 			var id, name, enrollment string
 			var created int64
 			var history []json.RawMessage
-			if err := row.Scan(&id, &name, &history, &created, &enrollment); err != nil {
+			var agent, policy object
+			if err := row.Scan(&id, &name, &history, &created, &agent, &policy, &enrollment); err != nil {
 				return nil, err
 			}
 			state, err := serverState(history, now)
-			return object{"id": id, "name": name, "history": history, "state": state, "enrollmentState": enrollment, "createdAt": created}, err
+			item := object{"id": id, "name": name, "history": history, "state": state, "enrollmentState": enrollment, "createdAt": created}
+			if dashboard {
+				item["updatePolicy"] = policy
+				if len(agent) > 0 {
+					item["agent"] = agent
+				}
+			}
+			return item, err
 		})
 		if err != nil {
 			return err

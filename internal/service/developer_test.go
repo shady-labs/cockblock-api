@@ -149,6 +149,7 @@ func TestDeveloperLifecycle(t *testing.T) {
 		}
 		return w.Body.String()
 	}
+	checkAgentUpdates(t, router, request, exec, owner, other, first, second, legacy)
 	const path = "/app/api/developers"
 	const config = `{"name":"test","scopes":["monitors:read","deployments:write","deployments:read"],"expiresInDays":1}`
 	request("GET", path, first, "", "", origin, 200, owner)

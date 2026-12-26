@@ -29,3 +29,24 @@ Operator-only overview settings use Unix milliseconds. Public health still check
 Machine polling keeps its existing state. Additive `enrollmentState` distinguishes pending approval, unclaimed, claimed without a sample, active and failed. A request can expire even when the machine completed setup. Check Infrastructure before restarting. An expired registration can be cleared only if its original install digest is still present and the server has no history after 15 minutes. POST `/app/api/servers/{id}/recover` with `expectedName` and the workspace assertion. One winner returns 204 and frees quota. A conflict returns 409. Legacy rows without proof of an unused ticket are ineligible. Never infer identity from hostname alone.
 
 At the canonical browser origin, signed-in users POST under `/app/auth/passkeys/`. Use `list` for creation dates only, then `options` to start a fresh assertion with a registered credential. Submit the assertion to `register` to request a new discoverable credential. Send the creation response to `verify`. Both ceremonies require user verification. Challenges expire after five minutes, are bound to the same session and user, and are consumed once. Cancellation leaves existing keys untouched. Start again for HTTP 400, sign in again for 401 and check the current account for 403. HTTP 409 can indicate a changed, duplicate or eighth existing key. Successful additions are audited without passkey material. No removal or weaker recovery route is available.
+
+## Agent lifecycle
+
+Migration 016 adds three fields on each existing server. No process runs on a machine as a result of applying SQL. Agents older than v1.4.0 need a one-time local setup to schedule the helper. The host keeps its current identity and history. Removing the server revokes its token, including access to update settings.
+
+### What the host can send
+
+The existing server bearer token selects exactly one machine. The helper and reporter cannot change desired settings. Update URLs, commands, caller-provided server IDs and free-form error messages are outside the contract.
+
+- `POST /v1/agent/report` keeps the existing body and 204 response. A versioned agent sends `Downbad-Agent: {"version":"v1.4.0","kind":"windows"}`. Supported kinds are `windows`, `macos`, `linux` and `docker`. An accepted headerless sample clears previous version evidence. Rejected or rate-limited reports leave it untouched.
+- `GET /v1/agent/updates` returns `automatic`, `pin`, `windowUTC`, `checkId`, `version` and `reportedAt`. Before the first report the last two are an empty string and zero. A legacy sample has a time but no version. This lets a helper bootstrap an older installation.
+- `POST /v1/agent/updates` replaces helper status and returns 204. Send `managed` (boolean), `kind` and `state` with optional `latest`, `checkedAt`, `updatedAt` and acknowledged `checkId`. States are `idle`, `checking`, `current`, `available`, `scheduled`, `updating`, `failed` and `rolled_back`. Acknowledgement and helper observations do not refresh telemetry or change policy. All times and check IDs are Unix milliseconds.
+
+### What the dashboard can change
+
+The signed-in workspace sees `updatePolicy` and, when present, `agent` in `GET /app/api/servers`. These fields stay off public pages and the workspace bearer inventory. Send the workspace assertion and browser session to `POST /app/api/servers/{id}/updates`. The response contains the saved policy. A host must report `managed: true` before changes are allowed.
+
+- Send `{"automatic":true,"pin":"","windowUTC":""}` for the defaults. Empty pin follows stable releases. A nonempty pin must be a canonical stable `vX.Y.Z` tag at or above the reported version. The host verifies actual releases independently. An empty window is unrestricted. Otherwise choose two UTC times at least five minutes apart, such as `23:00-02:00`. Overnight windows are supported.
+- Send `{"check":true}` separately to request a check on the next helper poll. The policy keeps the latest request ID across acknowledgements and setting changes. A second request within one minute returns 429. A missing local helper, unknown version for pinning or requested downgrade returns 409.
+
+Deploy the API first. Rolling back the executable leaves migration 016 in place. An older API can continue ingesting samples but cannot update version metadata. Pause managed updates before a planned rollback and wait for a fresh versioned sample after restoring service before relying on version evidence.

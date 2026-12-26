@@ -10,7 +10,7 @@
 
 ### CLI releases
 
-[VERSION](internal/cliinstall/VERSION) selects the next CLI build. [SERVED_VERSION](internal/cliinstall/SERVED_VERSION) controls both hosted installers and their availability checks. Only promote a version after [release verification](docs/cli.md#verified-installation-and-recovery). Existing installations never update automatically.
+[VERSION](internal/cliinstall/VERSION) selects the next CLI build. [SERVED_VERSION](internal/cliinstall/SERVED_VERSION) controls both hosted installers and their availability checks. Only promote a version after [release verification](docs/cli.md#verified-installation-and-recovery). Existing CLI installations never update automatically.
 
 ## Assistant approvals
 
@@ -19,6 +19,12 @@ MCP asks assistants to use native choices before submitting a proposal, with exp
 ## Connect a machine
 
 [Monitor this machine](https://cockblock.vercel.app/#ai) installs a local metrics agent. Verify the hostname, OS and workspace and explicitly approve in your browser within five minutes. Windows and macOS use native services. Linux uses Docker. The agent keeps reporting when you close the browser. This does not connect an assistant. MCP requires its own authorization. A CLI login and an API key are optional for other workflows.
+
+### Agent updates
+
+In **Infrastructure**, choose the machine and check its installed version. Existing agents keep reporting. To enable updates on an older machine, run **Enable updates** once on that host when the v1.4.0 installer is available. Keep its current configuration and token private. You do not need to register another server.
+
+Once the host reports a managed updater, you can pause automatic updates, pin a stable version, choose a UTC maintenance window or request a check. The host pulls these preferences. A check request alone does not prove that an installation succeeded. Confirm the new version on a fresh report. See [agent lifecycle](docs/reliability.md#agent-lifecycle) for the API and rollout details.
 
 ### Machine authorization contract
 
@@ -80,7 +86,7 @@ Radar windows include an `until` Unix millisecond timestamp and sparse `buckets`
 
 Authenticated monitor list and detail reads include `visibility` as `private`, `status`, `radar` or `both`. The stored `published` flag selects status page membership. Disabling the page hides both public surfaces. Pausing a monitor removes it from radar. Allow for the public feed cache when changing visibility.
 
-This repository owns the API, background worker, Supabase migrations and agent ingestion. [downbad-agent](https://github.com/shady-labs/downbad-agent) owns the Linux, Windows and macOS clients and installer packaging. The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. The hosted CLI installers now select [v1.1.2](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.2) with the updated terminal library. The Go 1.27.5 API embeds the unmodified signed [v1.3.2 Linux installer](https://github.com/shady-labs/downbad-agent/releases/tag/v1.3.2). The agent release controls its Docker build independently. The signature and digest test pins the reviewed script. New agent tags do not update installed hosts. Existing desktop commands still download verified assets from [GitHub Releases](https://github.com/shady-labs/downbad-agent/releases).
+This repository owns the API, background worker, Supabase migrations and agent ingestion. [downbad-agent](https://github.com/shady-labs/downbad-agent) owns the Linux, Windows and macOS clients and installer packaging. The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. The hosted CLI installers now select [v1.1.2](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.2) with the updated terminal library. The Go 1.27.5 API embeds the unmodified signed [v1.3.2 Linux installer](https://github.com/shady-labs/downbad-agent/releases/tag/v1.3.2). The agent release controls its Docker build independently. The signature and digest test pins the reviewed script. The v1.3.2 installer does not schedule automatic updates. Existing desktop commands still download verified assets from [GitHub Releases](https://github.com/shady-labs/downbad-agent/releases).
 
 ## Go API and worker
 
@@ -123,7 +129,7 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 │   ├── service/             Router and server lifecycle
 │   ├── apihttp/             HTTP response helpers
 │   ├── identity/            Passkeys, workspaces and administration
-│   ├── agents/              Enrollment and metrics ingestion
+│   ├── agents/              Enrollment, telemetry and update policy
 │   ├── features/            Monitor, incident, status and webhook operations
 │   ├── monitorapi/          Workspace-scoped monitor reads
 │   ├── publicapi/           Health, public snapshots and heartbeat ingestion
