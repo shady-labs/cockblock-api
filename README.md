@@ -80,11 +80,11 @@ Radar windows include an `until` Unix millisecond timestamp and sparse `buckets`
 
 Authenticated monitor list and detail reads include `visibility` as `private`, `status`, `radar` or `both`. The stored `published` flag selects status page membership. Disabling the page hides both public surfaces. Pausing a monitor removes it from radar. Allow for the public feed cache when changing visibility.
 
-This repository owns the API, background worker, Supabase migrations and agent ingestion. [downbad-agent](https://github.com/shady-labs/downbad-agent) owns the Linux, Windows and macOS clients and installer packaging. The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. The hosted CLI installers now select [v1.1.1](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.1) for reviewed target replacements. The Go 1.25 API embeds the unmodified signed [v1.3.1 Linux installer](https://github.com/shady-labs/downbad-agent/releases/tag/v1.3.1). This lets the agent build with its own Go 1.26 toolchain in Docker. The signature and digest test pins the reviewed script. New agent tags do not update installed hosts. Existing desktop commands still download verified assets from [GitHub Releases](https://github.com/shady-labs/downbad-agent/releases).
+This repository owns the API, background worker, Supabase migrations and agent ingestion. [downbad-agent](https://github.com/shady-labs/downbad-agent) owns the Linux, Windows and macOS clients and installer packaging. The [web repository](https://github.com/shady-labs/cockblock) owns the dashboard and public HTML. In Infrastructure, choose the target OS and run the one-time enrollment command on that host. Linux uses Docker. Windows uses a native service that starts at boot and keeps running after sign-out. macOS uses a per-user LaunchAgent. The hosted CLI installers now select [v1.1.1](https://github.com/shady-labs/downbad-infra/releases/tag/cli-v1.1.1) for reviewed target replacements. The Go 1.27.5 API embeds the unmodified signed [v1.3.1 Linux installer](https://github.com/shady-labs/downbad-agent/releases/tag/v1.3.1). The agent release controls its Docker build independently. The signature and digest test pins the reviewed script. New agent tags do not update installed hosts. Existing desktop commands still download verified assets from [GitHub Releases](https://github.com/shady-labs/downbad-agent/releases).
 
 ## Go API and worker
 
-Use Go 1.25 with a migrated PostgreSQL database. Set `OVERLINE_DATABASE_URL` and `OVERLINE_DATABASE_CA` for the restricted runtime login. Set `OVERLINE_APP_ORIGIN` to the exact browser origin. The local default is `http://localhost:3000`. For a dedicated local database without another scheduler, run from the repository root:
+Use Go 1.27.5 with a migrated PostgreSQL database. Set `OVERLINE_DATABASE_URL` and `OVERLINE_DATABASE_CA` for the restricted runtime login. Set `OVERLINE_APP_ORIGIN` to the exact browser origin. The local default is `http://localhost:3000`. For a dedicated local database without another scheduler, run from the repository root:
 
 ```sh
 PORT=4388 OVERLINE_LOCAL_WORKER=1 go run .
@@ -94,7 +94,7 @@ PORT defaults to 4390. Polling is opt-in. On Vercel the existing Supabase schedu
 
 ### Dependency maintenance
 
-[Dependabot](.github/dependabot.yml) groups monthly Go updates. Patches remain eligible for all three modules with deferred minor upgrades. Review the URL parser import migration, WebAuthn API changes and terminal library toolchain requirement separately. Revisit these exceptions at each monthly review and when changing the Go baseline. See [the handoff](HANDOFF.md#go-dependency-maintenance) for removal criteria.
+[Dependabot](.github/dependabot.yml) groups monthly Go updates. The URL parser now uses the National Library of Norway module path. It and x/term receive minor and patch updates again. WebAuthn minor updates await the separate passkey review.
 
 ## Local operations
 

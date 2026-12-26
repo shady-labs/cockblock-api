@@ -4,16 +4,9 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
-    # Keep patches eligible. Review these minor updates separately on Go 1.25.
     ignore:
-      # New releases declare github.com/nationallibraryofnorway/whatwg-url.
-      - dependency-name: "github.com/nlnwa/whatwg-url"
-        update-types: ["version-update:semver-minor"]
-      # v0.18 changes passkey verification APIs and requires Go 1.26.
+      # Review the WebAuthn verification API migration independently.
       - dependency-name: "github.com/go-webauthn/webauthn"
-        update-types: ["version-update:semver-minor"]
-      # v0.46 requires Go 1.26.
-      - dependency-name: "golang.org/x/term"
         update-types: ["version-update:semver-minor"]
     groups:
       maintenance:
