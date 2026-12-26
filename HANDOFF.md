@@ -4,7 +4,7 @@
 
 The API, worker, CLI and Docker build use Go 1.27.5. CI and Vercel read go.mod. The URL parser moved to github.com/nationallibraryofnorway/whatwg-url v0.9.2 and x/term to v0.49.0. Both resume monthly updates. Preserve target identity, including internationalized hosts and encoded paths. Review WebAuthn separately before lifting its minor update exception.
 
-Check go mod verify, vet, the TLS PostgreSQL race and worker suite, preview build, six CLI builds and installers. Verify the production SHA, unchanged migration ledger and advancing readings beyond 90 seconds. Roll back the deployment if required. No new migrations or changes to existing downloads in this step.
+Local Go module verification, vet, the TLS PostgreSQL race and worker suite, preview build, six CLI builds and shell installer checks passed. Docker uses a pinned multi-platform builder. Include the embedded installer files in its build context. Verify the production SHA, unchanged migration ledger and advancing readings beyond 90 seconds. Roll back the deployment if required. No new migrations or changes to existing downloads in this step.
 
 ## Sprint 4.7 · Verified installer promotion
 
