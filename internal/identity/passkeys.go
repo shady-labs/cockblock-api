@@ -109,7 +109,7 @@ func (h *handler) issue(w http.ResponseWriter, r *http.Request, data []byte, kin
 		creation, session, err := h.web.BeginRegistration(user,
 			webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementRequired),
 			webauthn.WithCredentialParameters(algorithms()),
-			webauthn.WithExtensions(protocol.AuthenticationExtensions{"credProps": true}))
+			webauthn.WithExtensions(webauthn.WithExtensionCredProps()))
 		if err != nil {
 			return err
 		}

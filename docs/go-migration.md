@@ -5,7 +5,7 @@ The PostgreSQL HTTP service and worker share a bounded pgx pool and the existing
 ## Request boundaries
 
 - `internal/service` resolves workspace keys, dispatches browser requests, protects scheduled endpoints and serves the bundled installer.
-- `internal/identity` handles passkeys, sessions, membership, workspace changes and audited admin access. Preserve the browser RP ID, challenge consumption, user verification, counters and visit expiry. Use go-webauthn for ceremonies and CIRCL to verify existing ML-DSA-44 assertions.
+- `internal/identity` handles passkeys, sessions, membership, workspace changes and audited admin access. Preserve the browser RP ID, challenge consumption, user verification, counters and visit expiry. Use go-webauthn v0.18.2 with Go 1.27.5 for all ceremonies, including stored ML-DSA-44 assertions. Continue requiring browser origins, user presence and verification. Keep the signature policy at its strict default.
 - `internal/features` owns monitor, status, incident and webhook routes for the authorized workspace. `internal/monitorapi` and `internal/postgres` implement monitor reads. `internal/publicapi` serves readiness, public pages and heartbeat ingestion.
 - `internal/agents` enforces the enrollment deadline, quotas and reporting cadence. Keep all operating systems compatible and exclude private targets from storage.
 - `internal/worker` claims bounded work. Check completion requires a valid lease and commits state, incidents and queued notifications together. `internal/outbox` preserves delivery IDs across retries. `internal/network` validates the destination and resolved addresses and pins the connection. Redirects are never followed.
@@ -27,6 +27,8 @@ For integration tests use a disposable loopback TLS PostgreSQL database named co
 The build package tests apply and recheck post-baseline migrations on this disposable database before the feature tests. For a focused package run, first run `go test -count=1 ./cmd/build` with the fixture variables. Run the suite above and then run the following command alone on the empty test database. This test schedules work across tenants.
 
     OVERLINE_GO_TEST_WORKER_ONLY=1 go test -race -count=1 ./internal/worker
+
+Run `go test ./internal/identity -run TestStoredMLDSA44Assertion` for the standalone legacy credential fixture. It checks the saved COSE format, origin, relying party, challenge, user verification, presence and signature handling. Also rehearse sign-in, backup registration, cancellation and sign-in using the backup in a disposable browser workspace.
 
 The suite checks 39 normalized feature responses and status codes, passkey registration and login with a synthetic ES256 credential, admin access, key rotation, agent claims, reporting and revocation, public visibility, worker leases and migration rollback. Webhook tests use synthetic transports. For deployment verification see [the operator guide](../DEPLOY.md).
 

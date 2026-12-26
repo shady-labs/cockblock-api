@@ -138,6 +138,10 @@ func TestAccountAndAdminLifecycle(t *testing.T) {
 			t.Fatal("options envelope changed")
 		}
 		if kind == "register" {
+			extensions, _ := data["extensions"].(object)
+			if extensions["credProps"] != true {
+				t.Fatal("registration must request credential properties")
+			}
 			selection := data["authenticatorSelection"].(object)
 			if selection["userVerification"] != "required" || selection["residentKey"] != "required" {
 				t.Fatal("registration must require UV and discoverability")

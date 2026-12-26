@@ -1,8 +1,16 @@
 # down bad API handoff
 
+## Passkey maintenance and CLI v1.1.2
+
+Go 1.27.5 enables go-webauthn v0.18.2 to handle the existing ML-DSA-44 public keys directly. The single assertion path uses the configured browser origin and strict signature policy. Existing counters, session binding, single-use challenges, user verification and presence remain required. No credential rewrite or database migration is needed. Dependabot now includes all three previously deferred minor updates.
+
+The synthetic ML-DSA-44 assertion suite passed with both verifiers. Check the TLS PostgreSQL suite for ES256 registration, sign-in, backup enrollment and replay. Require independent review, a disposable two-authenticator browser rehearsal and hosted CI before deployment. Restore the previous API deployment on a sign-in regression.
+
+The CLI candidate is v1.1.2. The hosted installer remains on v1.1.1. After authorization and successful master CI, publish from the matching commit, verify all six downloads and the signed checksum manifest, then promote SERVED_VERSION in a separate PR. The agent has its own release.
+
 ## Go 1.27.5 maintenance
 
-The API, worker, CLI and Docker build use Go 1.27.5. CI and Vercel read go.mod. The URL parser moved to github.com/nationallibraryofnorway/whatwg-url v0.9.2 and x/term to v0.49.0. Both resume monthly updates. Preserve target identity, including internationalized hosts and encoded paths. Review WebAuthn separately before lifting its minor update exception.
+The API, worker, CLI and Docker build use Go 1.27.5. CI and Vercel read go.mod. The URL parser moved to github.com/nationallibraryofnorway/whatwg-url v0.9.2 and x/term to v0.49.0. Both resume monthly updates. Preserve target identity, including internationalized hosts and encoded paths. The separate passkey change above completes the dependency updates.
 
 Local Go module verification, vet, the TLS PostgreSQL race and worker suite, preview build, six CLI builds and shell installer checks passed. Docker uses a pinned multi-platform builder. Include the embedded installer files in its build context. Verify the production SHA, unchanged migration ledger and advancing readings beyond 90 seconds. Roll back the deployment if required. No new migrations or changes to existing downloads in this step.
 
