@@ -103,6 +103,11 @@ func (s *Store) CheckRuntime(ctx context.Context) error {
    has_table_privilege('overline.runtime','UPDATE') AND
    has_table_privilege('overline.monitors','INSERT') AND
    has_table_privilege('overline.servers','UPDATE') AND
+   NOT EXISTS (
+     SELECT 1 FROM unnest(ARRAY['email_recipients','email_rules','email_targets','email_state','email_outbox','email_quota','email_limits']) AS t(name)
+     CROSS JOIN unnest(ARRAY['SELECT','INSERT','UPDATE','DELETE']) AS p(op)
+     WHERE NOT has_table_privilege('overline.'||t.name,p.op)
+   ) AND
    has_table_privilege('overline.monitor_servers','SELECT') AND
    has_table_privilege('overline.monitor_servers','INSERT') AND
    has_table_privilege('overline.monitor_servers','DELETE') AND

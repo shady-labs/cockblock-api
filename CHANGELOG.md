@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add private, verified email recipients and per-server or per-monitor rules, sustained thresholds, cooldowns, recovery, tests and redacted history. Deliver with Brevo under bounded retry and daily quotas. Keep webhook destinations and developer access separate.
+
 - Serve the signed v1.5.0 stable manifest and matching Linux installer. Keep existing update preferences and browser entry for older agents.
 
 - Approve one optional uptime check with host enrollment. Create or reuse a private check and link it once server reporting is verified. Existing hosts can add coverage without reinstalling. Verify the endpoint observation separately.

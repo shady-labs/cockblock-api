@@ -61,6 +61,14 @@ func New(store *postgres.Store, jobs *worker.Worker, origin, secret string, logg
 			return
 		}
 		// Associations are dashboard-only. Never map them onto the bearer API.
+		if suffix == "email-alerts" || strings.HasPrefix(suffix, "email-alerts/") {
+			if len(r.Header.Values("Authorization")) != 0 {
+				failure(w, http.StatusForbidden, "Use a dashboard session.")
+				return
+			}
+			features.ServeEmailAlerts(w, r, pool, slug)
+			return
+		}
 		if suffix == "links" {
 			if len(r.Header.Values("Authorization")) != 0 {
 				failure(w, http.StatusForbidden, "Use a dashboard session.")

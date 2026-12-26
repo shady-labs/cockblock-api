@@ -245,6 +245,7 @@ func TestDeveloperLifecycle(t *testing.T) {
 		exec("INSERT INTO overline.monitors(workspace,id,name,kind,target,period,timeout,slow,threshold,published,created,due) VALUES($1,$2,$1,'http','https://example.invalid',120,8,500,2,false,0,123456)", slug, monitorID)
 	}
 	checkDashboardLinks(t, request, exec, owner, other, first, second, legacy, key, monitorID, visit)
+	checkEmailAlerts(t, request, exec, owner, other, first, second, legacy, key, monitorID, visit, foreign, s.Pool())
 	const list = `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_monitors","arguments":{}}}`
 	scoped := func(token string) {
 		t.Helper()

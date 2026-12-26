@@ -223,6 +223,13 @@ func (q *request) monitors() (result, error) {
 			if err = q.exec("UPDATE overline.monitors SET state='pending',failures=0,checked=NULL WHERE workspace=$1 AND id=$2", id); err != nil {
 				return result{}, err
 			}
+			// Retire pending messages and breach history for the former target.
+			if err = q.exec("DELETE FROM overline.email_state WHERE workspace=$1 AND resource=$2 AND rule IN (SELECT id FROM overline.email_rules WHERE workspace=$1 AND source='monitors')", id); err != nil {
+				return result{}, err
+			}
+			if err = q.exec("UPDATE overline.email_outbox SET state='cancelled',lease=NULL,lease_until=NULL,detail='Target changed' WHERE workspace=$1 AND payload->>'resource'=$2 AND state='queued' AND rule IN (SELECT id FROM overline.email_rules WHERE workspace=$1 AND source='monitors')", id); err != nil {
+				return result{}, err
+			}
 			// A new endpoint must not inherit correlations with the old servers.
 			if err = q.exec("DELETE FROM overline.monitor_servers WHERE workspace=$1 AND monitor=$2", id); err != nil {
 				return result{}, err
