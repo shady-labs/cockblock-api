@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.Title}}</title>
+<style>
+  @media only screen and (max-width: 500px) {
+    .page { padding: 12px 8px !important; }
+    .brand { padding-left: 16px !important; }
+    .logo { width: 30px !important; height: auto !important; }
+    .wordmark { font-size: 19px !important; padding-left: 8px !important; }
+    .main { padding: 26px 20px 24px !important; }
+    .title { font-size: 27px !important; line-height: 32px !important; letter-spacing: -1.5px !important; }
+    .foot { padding: 16px 20px !important; }
+  }
+</style>
+</head>
+<body style="margin:0;padding:0;background:#f0eee4;color:#23251d">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f0eee4">
+<tr><td class="page" align="center" style="padding:36px 14px 42px">
+<!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#faf8ed" style="max-width:600px;table-layout:fixed;border:1px solid #23251d;box-shadow:5px 5px 0 #d2ceba">
+<tr><td bgcolor="#191c1e">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+  <tr>
+    <td class="brand" valign="middle" style="padding:18px 0 18px 36px">
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+      <td><img class="logo" src="{{.Origin}}/assets/email-logo-v1.png" width="40" alt="" style="display:block;border:0;height:auto"></td>
+      <td class="wordmark" nowrap style="padding-left:12px;font:bold 26px/1.1 ui-monospace,'SFMono-Regular',Consolas,monospace;letter-spacing:-1.5px;color:#faf8ed">down bad</td>
+      </tr></table>
+    </td>
+    <td align="right" valign="bottom" width="48%" style="font-size:0;line-height:0"><img src="{{.Origin}}/assets/email-bot-v1.png" width="288" alt="" style="display:block;border:0;width:100%;max-width:288px;height:auto"></td>
+  </tr></table>
+</td></tr>
+<tr><td class="main" align="left" style="padding:36px 38px 32px;word-wrap:break-word;overflow-wrap:anywhere">
+  <h1 class="title" style="margin:0 0 18px;font:bold 34px/40px ui-monospace,'SFMono-Regular',Consolas,monospace;letter-spacing:-1.65px;color:#191c1e">{{.Title}}<span style="color:#5c3996">.</span></h1>
+  <p style="margin:0;font:16px/25px Arial,sans-serif;color:#33362e">{{.Body}}</p>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:26px 0 0">
+    <tr><td bgcolor="#ffd737" align="center" style="border:1px solid #191c1e;box-shadow:3px 3px 0 #191c1e;mso-padding-alt:15px 21px">
+      <a href="{{.Link}}" style="display:inline-block;padding:15px 18px;font:bold 15px/20px ui-monospace,'SFMono-Regular',Consolas,monospace;letter-spacing:-.45px;color:#191c1e;text-decoration:none">{{.CTA}}&nbsp; &#8594;</a>
+    </td></tr>
+  </table>
+  {{if .Expiry}}<p style="margin:19px 0 0;font:13px/20px Arial,sans-serif;color:#5b5f52">This link expires at {{.Expiry}}.</p>{{end}}
+  {{if .Note}}<p style="margin:26px 0 0;padding-top:20px;border-top:1px dashed #b6b19f;font:14px/21px Arial,sans-serif;color:#5b5f52">{{.Note}}</p>{{end}}
+</td></tr>
+<tr><td class="foot" align="left" bgcolor="#eae7da" style="padding:16px 38px;border-top:1px solid #d0ccba;font:13px/19px ui-monospace,'SFMono-Regular',Consolas,monospace;color:#55594e;overflow-wrap:anywhere">
+  <strong style="color:#5c3996">■</strong>&nbsp; {{.Workspace}} &nbsp;·&nbsp; {{.Time}}
+</td></tr>
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr></table>
+</body></html>

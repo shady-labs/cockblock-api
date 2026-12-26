@@ -12,10 +12,11 @@ import (
 )
 
 const (
-	DailyLimit     = 300
-	WorkspaceLimit = 60
-	maxAttempts    = 4
-	maxAge         = 15 * time.Minute
+	verificationLifetime = 30 * time.Minute
+	DailyLimit           = 300
+	WorkspaceLimit       = 60
+	maxAttempts          = 4
+	maxAge               = 15 * time.Minute
 )
 
 type Job struct {
@@ -113,7 +114,7 @@ func (s *Sender) Claim(ctx context.Context, db *pgxpool.Pool, workspace string, 
 			}
 			if d.event == "verify" {
 				sum := sha256.Sum256([]byte(s.verificationToken(workspace, d.id)))
-				_, err = tx.Exec(ctx, `UPDATE overline.email_recipients SET token_hash=$3, expires=$4 WHERE workspace=$1 AND id=$2 AND NOT verified`, workspace, d.recipient, hex.EncodeToString(sum[:]), d.created+(30*time.Minute).Milliseconds())
+				_, err = tx.Exec(ctx, `UPDATE overline.email_recipients SET token_hash=$3, expires=$4 WHERE workspace=$1 AND id=$2 AND NOT verified`, workspace, d.recipient, hex.EncodeToString(sum[:]), d.created+verificationLifetime.Milliseconds())
 				if err != nil {
 					return err
 				}

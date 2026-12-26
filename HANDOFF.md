@@ -1,5 +1,11 @@
 # down bad API handoff
 
+## Branded email previews
+
+The sender uses one embedded HTML template for verification, test, outage, server issue and both recovery messages. The plain version ends with the same action link. Both the queue and copy use the original creation time and 30-minute lifetime. Keep .dockerignore in sync with the embedded template.
+
+For an offline preview, create an empty directory, set BRAND_PREVIEW_DIR to its absolute path and run `go test -count=1 -run TestEmailLayouts ./internal/emaildelivery`. The fixture emits synthetic messages and removes the usable verification URL. Never preview using customer data. The web project must already serve both v1 PNG paths before enabling this template. No migration, credentials or client update required. Revert the API template first and retain the published artwork. The disposable TLS database, worker, preview build and all six template fixtures passed locally. After the production rollout, check the delivery state and ask recipients to review Gmail rendering separately. Provider acceptance alone cannot establish inbox placement.
+
 ## God Mode and alert creation
 
 The web client sends X-Downbad-Workspace for the visited workspace on email management requests. Require a matching, unexpired visit and browser session. Keep the recipient proof endpoint outside the visit. The existing access log records the admin, workspace and method with a fixed class for recipients, rules or tests. An allowed request can still fail validation. Check delivery history separately.

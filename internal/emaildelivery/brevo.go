@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -97,21 +98,44 @@ func label(input string) string {
 	return strings.Join(strings.Fields(b.String()), " ")
 }
 
-type content struct{ Title, Body, CTA, Link, Time string }
+type content struct {
+	Title, Body, CTA, Link, Time    string
+	Origin, Workspace, Expiry, Note string
+}
 
-var htmlEmail = template.Must(template.New("alert").Parse(`<!doctype html><html><body style="background:#faf9f4;color:#20221e;font:16px Arial,sans-serif"><div style="max-width:520px;margin:auto;padding:24px"><strong>down bad</strong><h1 style="font-size:24px">{{.Title}}</h1><p>{{.Body}}</p><p>{{.Time}}</p><p style="padding:12px 0"><a style="background:#ffd834;color:#151515;padding:12px 16px;text-decoration:none" href="{{.Link}}">{{.CTA}}</a></p><small>Private monitoring alerts · down bad</small></div></body></html>`))
+//go:embed alert.html
+var alertTemplate string
+
+var htmlEmail = template.Must(template.New("alert").Parse(alertTemplate))
+
+func (c content) plainText() string {
+	lines := []string{c.Title, "", c.Body}
+	if c.Expiry != "" {
+		lines = append(lines, "This link expires at "+c.Expiry+".")
+	}
+	if c.Note != "" {
+		lines = append(lines, "", c.Note)
+	}
+	return strings.Join(append(lines, "", c.Workspace+" · "+c.Time, "", c.CTA, c.Link), "\n")
+}
 
 func (s *Sender) render(workspace string, d delivery) (content, error) {
-	c := content{CTA: "Manage alerts", Link: s.origin + "/app#alerts", Time: time.UnixMilli(d.created).UTC().Format("02 Jan 2006 15:04 UTC")}
+	created := time.UnixMilli(d.created).UTC()
+	c := content{
+		Origin: s.origin, Workspace: label(workspace), Time: created.Format("02 Jan 2006 15:04 UTC"),
+		CTA: "Manage alerts", Link: s.origin + "/app#alerts",
+	}
 	switch d.event {
 	case "verify":
 		c.Title = "Confirm email alerts"
-		c.Body = "Workspace " + label(workspace) + " requested permission to send monitoring alerts to this address. Confirm only if expected. This does not grant workspace access. The link expires in 30 minutes. Ignore this message to decline."
+		c.Body = "To receive alerts from the " + c.Workspace + " workspace, open the request and select “Verify email”."
+		c.Expiry = created.Add(verificationLifetime).Format("15:04 UTC on 02 Jan 2006")
+		c.Note = "If you didn’t expect this request, ignore this email. Verifying your address doesn’t grant workspace access."
 		c.CTA = "Review request"
 		c.Link = s.origin + "/app#verify-email=" + s.verificationToken(workspace, d.id)
 	case "test":
 		c.Title = "Test notification"
-		c.Body = "This is a test alert for workspace " + label(workspace) + ". No incident was opened."
+		c.Body = "This is a test from the " + c.Workspace + " workspace. No incident was opened."
 	case "down", "recovery", "infrastructure", "infrastructure_recovery":
 		name := label(d.data.Name)
 		if name == "" {
@@ -135,7 +159,7 @@ func (s *Sender) render(workspace string, d delivery) (content, error) {
 			c.Title = name + " has recovered"
 			c.Body = "All clear."
 			if d.data.Since > 0 && d.created >= d.data.Since {
-				c.Body += " Observed for " + (time.Duration(d.created-d.data.Since) * time.Millisecond).Round(time.Second).String() + "."
+				c.Body = "We observed the issue for " + (time.Duration(d.created-d.data.Since) * time.Millisecond).Round(time.Second).String() + "."
 			}
 		}
 	default:
@@ -160,7 +184,7 @@ func (s *Sender) send(ctx context.Context, workspace string, d delivery) result 
 		"to":          []map[string]string{{"email": d.address}},
 		"headers":     map[string]string{"idempotencyKey": d.id},
 		"subject":     "down bad · " + c.Title,
-		"textContent": c.Title + "\n\n" + c.Body + "\n" + c.Time + "\n\n" + c.CTA + "\n" + c.Link,
+		"textContent": c.plainText(),
 		"htmlContent": html.String(),
 	})
 	if err != nil {
