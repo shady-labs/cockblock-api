@@ -12,8 +12,8 @@ import (
 
 // Pin the separately distributed trust root. Never derive it from the assets.
 func TestLinuxInstallerCompatibility(t *testing.T) {
-	const version = "v1.3.1"
-	const expected = "94cdcda086ec83164faae9fe6726564797f75f02d39b7990ab6562db7a15083b"
+	const version = "v1.3.2"
+	const expected = "52f63f36b347cadf6de69dece328d21c41245e831e66f4ad3c651bf0185da6df"
 	const public = "NGtk7y4nPrziWr48Qk5ur/PPiY+gLv2p1xixeSMsLLs="
 	key, err := base64.StdEncoding.DecodeString(public)
 	if err != nil || len(key) != ed25519.PublicKeySize {

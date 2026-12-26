@@ -68,7 +68,7 @@ SNAPSHOT
     sh "$HOME/.overline/snapshot"
   fi
   cat > "$build/Dockerfile" <<'OVERLINE_EOF'
-FROM golang:1.26-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS build
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS build
 WORKDIR /src
 COPY go.mod main.go report.go services.go ./
 RUN CGO_ENABLED=0 go build -trimpath -o /agent .
@@ -83,7 +83,7 @@ OVERLINE_EOF
 cat > "$build/go.mod" <<'OVERLINE_EOF'
 module overline/agent
 
-go 1.26.0
+go 1.27.5
 
 require (
 	github.com/shirou/gopsutil/v4 v4.26.11

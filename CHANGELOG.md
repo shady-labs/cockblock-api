@@ -2,14 +2,10 @@
 
 ## Unreleased
 
+- Serve verified agent v1.3.2 and CLI v1.1.2 installers built with Go 1.27.5. Existing installations stay on their current version.
+
 - Upgrade go-webauthn to v0.18.2, use its built-in verifier for existing passkeys and resume monthly WebAuthn updates.
-- Stage CLI v1.1.2 with Go 1.27.5. Keep the hosted installer on v1.1.1 until the signed release is verified.
-
 - Build with Go 1.27.5. Resume URL parser and terminal updates after migrating the parser module and checking saved target identity.
-
-- Pin the signed v1.3.1 Docker installer for new Linux installs. Existing reporters keep their credentials and behavior.
-
-- Promote the verified CLI v1.1.1 with explicit target replacement for new installations.
 
 - Protect monitor history during target edits, including CLI plans and legacy clients. Active automatic incidents block replacement.
 - Show delayed checks and partial infrastructure evidence. Order webhook retries and cancel pending automatic deliveries when their subscription is disabled.

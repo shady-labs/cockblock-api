@@ -1,12 +1,16 @@
 # down bad API handoff
 
+## Verified Go 1.27.5 downloads
+
+The Go and WebAuthn rollouts are live. The Linux one-liner embeds the signed agent v1.3.2 installer. The CLI installer selects v1.1.2. Verified the agent manifest, installer and module, the CLI build attestation from GitHub, and all twelve binary digests. Go build metadata confirms Go 1.27.5 across both releases. Existing machines keep their installed version. Users can upgrade the CLI without changing their workspace.
+
+After deployment compare the live Linux script to SHA-256 52f63f36b347cadf6de69dece328d21c41245e831e66f4ad3c651bf0185da6df. Verify both CLI installer routes and the six web guide digests. Check that API and worker remain healthy for over 90 seconds. For distribution rollback, restore the previous signed v1.3.1 agent bundle and CLI served version v1.1.1 together with the matching web pins. Do not move release tags.
+
 ## Passkey maintenance and CLI v1.1.2
 
 Go 1.27.5 enables go-webauthn v0.18.2 to handle the existing ML-DSA-44 public keys directly. The single assertion path uses the configured browser origin and strict signature policy. Existing counters, session binding, single-use challenges, user verification and presence remain required. No credential rewrite or database migration is needed. Dependabot now includes all three previously deferred minor updates.
 
-The synthetic ML-DSA-44 assertion suite passed with both verifiers. Check the TLS PostgreSQL suite for ES256 registration, sign-in, backup enrollment and replay. Independent review and a disposable Chrome rehearsal passed for both an existing backup key across the API upgrade and fresh registration. Preserve the requested credProps extension in primary registration verification. Wait for hosted CI before deployment. Restore the previous API deployment on a sign-in regression.
-
-The CLI candidate is v1.1.2. The hosted installer remains on v1.1.1. After authorization and successful master CI, publish from the matching commit, verify all six downloads and the signed checksum manifest, then promote SERVED_VERSION in a separate PR. The agent has its own release.
+The synthetic ML-DSA-44 assertion suite passed with both verifiers. The TLS PostgreSQL suite passed for ES256 registration, sign-in, backup enrollment and replay. Independent review and a disposable Chrome rehearsal passed for both an existing backup key across the API upgrade and fresh registration. Preserve the requested credProps extension in primary registration verification. Hosted checks passed and Dependabot completed a clean run with all three exceptions removed. Restore the previous API deployment on a sign-in regression.
 
 ## Go 1.27.5 maintenance
 
