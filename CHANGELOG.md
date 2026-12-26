@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Allow verified email alerts during a live God Mode visit. Require the visited workspace and audit management requests before dispatch.
+
 - Add private, verified email recipients and per-server or per-monitor rules, sustained thresholds, cooldowns, recovery, tests and redacted history. Deliver with Brevo under bounded retry and daily quotas. Keep webhook destinations and developer access separate.
 
 - Serve the signed v1.5.0 stable manifest and matching Linux installer. Keep existing update preferences and browser entry for older agents.

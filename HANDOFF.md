@@ -1,5 +1,11 @@
 # down bad API handoff
 
+## God Mode and alert creation
+
+The web client sends X-Downbad-Workspace for the visited workspace on email management requests. Require a matching, unexpired visit and browser session. Keep the recipient proof endpoint outside the visit. The existing access log records the admin, workspace and method with a fixed class for recipients, rules or tests. An allowed request can still fail validation. Check delivery history separately.
+
+Roll out this compatible API before the alert picker. Migration 019 is already live. No new SQL, sender configuration or binary releases. Local TLS integration tests cover workspace separation, verification, test queueing, audit entries and suppression after disable. Recheck production preflight and worker progress after merge without sending live mail. To roll back, restore web first and API second.
+
 ## Sprint 4.10 · Verified email alerts
 
 [Operating guide](docs/email-alerts.md) · [Existing multi-channel backlog](https://github.com/shady-labs/downbad-infra/issues/42). This increment covers private email rules only. Keep public subscriptions and other channels separate. The release does not change agent or CLI versions.
