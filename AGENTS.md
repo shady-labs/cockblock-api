@@ -40,6 +40,8 @@ Keep acceptance evidence in issues and PRs. Brief summaries never reduce the ver
 
 ## Keep parallel work visible
 
+The [documentation reminder](.github/workflows/docs.yml) warns on missing additions to the three root docs across the whole PR. Inspect the latest check summary. Review relevance and roadmap impact manually even when green.
+
 - **Before starting**, check the live board, linked issue and open PRs across the four repos for overlapping work. Read the latest PR handoff and compare your branch with current master. Coordinate shared files and contracts. Preserve teammates’ edits when reconciling changes.
 - **Before every push**, update this repo’s [handoff](HANDOFF.md), [README](README.md) and [Unreleased notes](CHANGELOG.md#unreleased) with the relevant changes. Date the handoff and record scope, checks, release state, pending decisions and next step. Refresh the top snapshot if priorities changed. Keep setup and component guidance accurate. Avoid duplicate entries or timestamp-only edits.
 - **On every push**, keep one current “Parallel work” section in the PR description. Open a draft on the first authorized PR push if work is unfinished. Update that section in place, preserve other authors’ text and link the issue and companion PRs. Include scope, current evidence, blockers, next owner and any merge order. Mark pending checks honestly and update their outcome. Never copy secrets, customer targets or private board content into public updates.
