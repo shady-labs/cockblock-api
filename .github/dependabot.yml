@@ -4,10 +4,6 @@ updates:
     directory: "/"
     schedule:
       interval: monthly
-    ignore:
-      # Review the WebAuthn verification API migration independently.
-      - dependency-name: "github.com/go-webauthn/webauthn"
-        update-types: ["version-update:semver-minor"]
     groups:
       maintenance:
         update-types: [minor, patch]

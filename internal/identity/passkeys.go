@@ -109,7 +109,7 @@ func (h *handler) issue(w http.ResponseWriter, r *http.Request, data []byte, kin
 		creation, session, err := h.web.BeginRegistration(user,
 			webauthn.WithResidentKeyRequirement(protocol.ResidentKeyRequirementRequired),
 			webauthn.WithCredentialParameters(algorithms()),
-			webauthn.WithExtensions(protocol.AuthenticationExtensions{"credProps": true}))
+			webauthn.WithExtensions(webauthn.WithExtensionCredProps()))
 		if err != nil {
 			return err
 		}
@@ -191,7 +191,10 @@ func (h *handler) verify(w http.ResponseWriter, r *http.Request, data []byte, ki
 			return invalid
 		}
 		session := webauthn.SessionData{Challenge: challenge, UserID: user.WebAuthnID(), UserVerification: protocol.VerificationRequired,
-			RelyingPartyID: h.web.Config.RPID, CredParams: algorithms()}
+			RelyingPartyID: h.web.Config.RPID, CredParams: algorithms(),
+			// Reconstruct only the extension requested by issue for primary registration.
+			Extensions: protocol.AuthenticationExtensions{CredProps: true}.Session(),
+		}
 		cred, err := h.web.CreateCredential(user, session, parsed)
 		if err != nil || !bytes.Equal(cred.ID, parsed.RawID) || base64.RawURLEncoding.EncodeToString(cred.ID) != parsed.ID {
 			return invalid

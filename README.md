@@ -94,7 +94,7 @@ PORT defaults to 4390. Polling is opt-in. On Vercel the existing Supabase schedu
 
 ### Dependency maintenance
 
-[Dependabot](.github/dependabot.yml) groups monthly Go updates. The URL parser now uses the National Library of Norway module path. It and x/term receive minor and patch updates again. WebAuthn minor updates await the separate passkey review.
+[Dependabot](.github/dependabot.yml) groups monthly Go updates. The URL parser, terminal library and WebAuthn all receive minor and patch updates. Passkeys use go-webauthn v0.18.2 with Go 1.27.5, including verification of stored ML-DSA-44 credentials. Keep the [passkey checks](docs/go-migration.md#verification) and independent review for subsequent updates.
 
 ## Local operations
 
