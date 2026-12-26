@@ -2,6 +2,8 @@
 
 [Current priorities and pending decisions](HANDOFF.md#current-priorities-and-pending-decisions) · [Live delivery board](https://github.com/orgs/shady-labs/projects/1/views/2) · [Roadmap](https://github.com/shady-labs/downbad-interface/blob/master/IDEAS.md)
 
+For work still on a branch, check the [open PRs](https://github.com/shady-labs/downbad-infra/pulls) and their [parallel work notes](AGENTS.md#keep-parallel-work-visible).
+
 The Go sender embeds the [alert template](internal/emaildelivery/alert.html). Branding uses versioned PNGs under the app origin. Delivery links, workspace information and the verification deadline remain readable without images.
 
 ## Sprint 4.10 · Email alerts
