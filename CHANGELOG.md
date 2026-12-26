@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Warn in PR checks when the handoff, README or changelog lacks an update.
+- On opening, reopening or pushing to a PR, warn when the handoff, README or changelog lacks an update.
 
 - Add a shared PR handoff for ongoing work, pending checks and decisions across repos.
 

@@ -2,7 +2,7 @@ name: Documentation reminder
 on:
   pull_request:
     branches: [master]
-    types: [opened, reopened, synchronize, ready_for_review, edited]
+    types: [opened, reopened, synchronize]
 
 permissions:
   pull-requests: read
