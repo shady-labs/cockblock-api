@@ -4,7 +4,7 @@
 # scratch directory and the release key come from this signed installer.
 setup_host_updates() (
   unset OVERLINE_CODE OVERLINE_TOKEN OVERLINE_CHECKS token
-  tag='v1.4.0'
+  tag='v1.5.0'
   case "$(uname -m)" in
     x86_64|amd64) arch=amd64 ;;
     aarch64|arm64) arch=arm64 ;;
@@ -149,7 +149,7 @@ import (
 )
 
 // Host builds initialize from VERSION. The slim Docker build injects it at build time.
-var agentVersion = "v1.4.0"
+var agentVersion = "v1.5.0"
 var lifecycleCommand func([]string) error
 
 func platformKind() string {

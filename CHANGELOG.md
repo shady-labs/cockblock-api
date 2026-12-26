@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Serve the signed v1.5.0 stable manifest and matching Linux installer. Keep existing update preferences and browser entry for older agents.
+
 - Approve one optional uptime check with host enrollment. Create or reuse a private check and link it once server reporting is verified. Existing hosts can add coverage without reinstalling. Verify the endpoint observation separately.
 
 - Link existing endpoint monitors and servers privately in the dashboard. Linking stops if the selected target has changed. Unlinking keeps both histories. Replacing a monitor target clears its server links along with old checks.

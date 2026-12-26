@@ -1,5 +1,11 @@
 # down bad API handoff
 
+## Agent v1.5.0
+
+[Release](https://github.com/shady-labs/downbad-agent/releases/tag/v1.5.0) from a804831212a3b8fa9fc237d9862c654484b64b58. Verified the signature, all nine asset digests and a clean module rebuild of the six executables and installer. The install.sh SHA-256 is `391d2cc0d7113e2beeb76f830a21faf96d9a8090d3b32f0eb5b773c89c820bd4`. Keep the signed manifest, detached signature and embedded installer together.
+
+Migration 018 already supports the optional public endpoint. No new SQL or CLI release. Deploy the API first. Confirm the installer bytes on all three routes and check that the healthy worker advances before rolling out web pins and the setup skill. Managed agents follow local policy. To halt distribution revert web and API pins together. Use a higher signed release for machines already updated.
+
 ## Sprint 4.9 · One browser approval
 
 Ship API migration 018 before the interface, agent and skills instructions. It adds optional fields to expiring device requests. The old API still handles ordinary enrollment on the new schema. A proposal without a recorded browser decision authorizes no monitor. Restore the previous clients first if necessary, leave 018 intact, and correct SQL using a forward migration.
