@@ -32,6 +32,9 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA overline TO overline_runtime;
 
 DO $permissions$
 BEGIN
+  IF to_regclass('overline.monitor_servers') IS NOT NULL THEN
+    REVOKE UPDATE ON overline.monitor_servers FROM overline_runtime;
+  END IF;
   IF to_regclass('overline.platform_admins') IS NOT NULL THEN
     REVOKE INSERT, UPDATE, DELETE ON overline.platform_admins FROM overline_runtime;
     REVOKE UPDATE, DELETE ON overline.admin_audit FROM overline_runtime;

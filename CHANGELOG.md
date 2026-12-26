@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Link existing endpoint monitors and servers privately in the dashboard. Unlinking keeps both histories. Replacing a monitor target clears its server links along with old checks.
+- Link existing endpoint monitors and servers privately in the dashboard. Linking stops if the selected target has changed. Unlinking keeps both histories. Replacing a monitor target clears its server links along with old checks.
 
 - Add per-machine update preferences and check requests in Infrastructure. The agent can report its version and updater status separately. Older agents keep reporting without a reinstall.
 

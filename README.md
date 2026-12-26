@@ -20,7 +20,7 @@ MCP asks assistants to use native choices before submitting a proposal, with exp
 
 Decide what to watch before [starting setup](https://cockblock.vercel.app/#ai). Add a monitor to check a URL or TCP endpoint. For CPU, memory, disk or network metrics, run the agent **on the intended machine**. For a remote server such as an EC2 instance, confirm the exact host and use an authorized session there. Sign up if you are new. You can approve the remote request from a different device. Verify the hostname, OS and workspace and explicitly approve in your browser within five minutes. Windows and macOS use native services. Linux uses Docker. The agent keeps reporting when you close the browser. This does not connect an assistant. MCP requires its own authorization. A CLI login and an API key are optional for other workflows.
 
-Open Infrastructure in the workspace you approved and verify the first report from that server. For both kinds of monitoring, add the endpoint check separately and [link it to the server](docs/reliability.md#monitor-and-server-links). Each side keeps its own health and alerts. Links are optional and private.
+Open Infrastructure in the workspace you approved and verify the first report from that server. For both kinds of monitoring, add the endpoint check separately and [link it to the server](docs/reliability.md#monitor-and-server-links). If a teammate changes the target while you are choosing a server, reload and review the new target before linking. Each side keeps its own health and alerts. Links are optional and private.
 
 ### Agent updates
 

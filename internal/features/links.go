@@ -32,14 +32,19 @@ func (q *request) links() (result, error) {
 	monitor, _ := q.values["monitorId"].(string)
 	server, _ := q.values["serverId"].(string)
 	linked, ok := q.values["linked"].(bool)
-	if len(q.values) != 3 || !ok || !linkID.MatchString(monitor) || !linkID.MatchString(server) {
+	target, supplied := q.values["target"].(string)
+	if !ok || !linkID.MatchString(monitor) || !linkID.MatchString(server) {
 		return result{}, bad("Choose a monitor, a server and whether to link them.")
+	}
+
+	if linked && (!supplied || len(q.values) != 4) || !linked && len(q.values) != 3 {
+		return result{}, bad("Send the current target only when linking a monitor.")
 	}
 
 	// Lock both identities in a fixed order until commit. A foreign or deleted
 	// reference is indistinguishable from a missing one, including on unlink.
-	var id string
-	if err := q.row("SELECT id FROM overline.monitors WHERE workspace=$1 AND id=$2 FOR SHARE", monitor).Scan(&id); err != nil {
+	var currentTarget, id string
+	if err := q.row("SELECT COALESCE(target,'') FROM overline.monitors WHERE workspace=$1 AND id=$2 FOR SHARE", monitor).Scan(&currentTarget); err != nil {
 		return result{}, err
 	}
 	if err := q.row("SELECT id FROM overline.servers WHERE workspace=$1 AND id=$2 FOR KEY SHARE", server).Scan(&id); err != nil {
@@ -47,6 +52,11 @@ func (q *request) links() (result, error) {
 	}
 	stmt := "DELETE FROM overline.monitor_servers WHERE workspace=$1 AND monitor=$2 AND server=$3"
 	if linked {
+		// A concurrent replacement may have already committed while the
+		// caller was choosing a server. Never echo either target on conflict.
+		if target != currentTarget {
+			return result{}, &Error{http.StatusConflict, "Monitor target changed. Reload before linking a server."}
+		}
 		stmt = "INSERT INTO overline.monitor_servers (workspace,monitor,server) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING"
 	}
 	return result{http.StatusNoContent, nil}, q.exec(stmt, monitor, server)

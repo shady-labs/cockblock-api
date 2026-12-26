@@ -6,6 +6,8 @@ The API adds [explicit dashboard links](docs/reliability.md#monitor-and-server-l
 
 Local checks use Go 1.27.5, six CLI builds, the preview build, TLS PostgreSQL 17 race tests and the separate worker suite. The previous API at `53b1077` was exercised before and after migration. Dashboard tests cover wrong workspaces, admin visits, duplicate requests, deletion, target changes and restricted access. Enrollment fixtures cover Windows, macOS and Linux.
 
+Linking compares the displayed target under a row lock. A stale selection returns 409 without exposing the previous or current target. Test coverage includes stale and empty targets and a replay of the pilot grant block after migration 017. Runtime checks require select, insert and delete privileges on the link table and reject update privileges.
+
 Pending rollout at authoring. Deploy the API first and verify migration 017, runtime grants and health beyond 90 seconds. Then deploy the dashboard and verify both directions in a disposable workspace. Roll the dashboard back first if needed and leave 017 in place. Before restoring the new API, review links if targets changed under the old API. Use forward migrations for schema fixes. No agent update is required. CLI preview copy changes take effect on the next CLI release.
 
 ## Agent lifecycle API

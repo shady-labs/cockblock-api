@@ -24,7 +24,16 @@ func checkDashboardLinks(t *testing.T, request assistantRequest, exec func(strin
 	exec(serverSeed, other, foreign, uuid.NewString())
 	defer exec("DELETE FROM overline.servers WHERE workspace IN ($1,$2) AND id IN ($3,$4,$5)", owner, other, local, another, foreign)
 	defer exec("DELETE FROM overline.monitors WHERE workspace=$1 AND id=$2", owner, extra)
+	withTarget := func(m, s, target string) string {
+		return fmt.Sprintf(`{"monitorId":%q,"serverId":%q,"linked":true,"target":%q}`, m, s, target)
+	}
 	payload := func(m, s string, linked bool) string {
+		if linked {
+			if m == extra {
+				return withTarget(m, s, "https://example.invalid/")
+			}
+			return withTarget(m, s, "https://example.invalid")
+		}
 		return fmt.Sprintf(`{"monitorId":%q,"serverId":%q,"linked":%t}`, m, s, linked)
 	}
 	list := func(session, slug string, want int) string {
@@ -57,7 +66,15 @@ func checkDashboardLinks(t *testing.T, request assistantRequest, exec func(strin
 	request("POST", path, second, "", link, origin, 404, other)
 	request("POST", path, first, "", payload(monitor, foreign, true), origin, 404, owner)
 	request("POST", path, second, "", payload(extra, foreign, true), origin, 404, other)
-	for _, raw := range []string{"{}", payload("", local, true), strings.Replace(link, "true", "null", 1), strings.Replace(link, "true", `"true"`, 1), link[:len(link)-1] + `,"target":"x"}`} {
+	for _, raw := range []string{
+		"{}", payload("", local, true),
+		strings.Replace(link, "true", "null", 1),
+		strings.Replace(link, "true", `"true"`, 1),
+		link[:len(link)-1] + `,"extra":"x"}`,
+		strings.Replace(payload(monitor, local, false), "false", "true", 1),
+		strings.Replace(link, "true", "false", 1),
+		strings.Replace(link, `"https://example.invalid"`, "null", 1),
+	} {
 		request("POST", path, first, "", raw, origin, 400, owner)
 	}
 	list(first, owner, 0)
@@ -94,11 +111,20 @@ func checkDashboardLinks(t *testing.T, request assistantRequest, exec func(strin
 	if strings.Contains(list(first, owner, 1), extra) {
 		t.Fatal("target replacement retained a stale link")
 	}
-	request("POST", path, first, "", payload(extra, local, true), origin, 204, owner)
+	stale := request("POST", path, first, "", payload(extra, local, true), origin, 409, owner)
+	if strings.Contains(stale, ".invalid") {
+		t.Fatal("replacement conflict leaked a target")
+	}
+	list(first, owner, 1)
+	request("POST", path, first, "", withTarget(extra, local, "https://other.invalid/"), origin, 204, owner)
 	request("DELETE", target, first, "", "", origin, 204, owner)
 	list(first, owner, 1)
 	request("DELETE", "/app/api/servers/"+another, first, "", "", origin, 204, owner)
 	list(first, owner, 0)
 	list(second, other, 1)
 	request("POST", path, first, "", payload(monitor, another, false), origin, 404, owner)
+	// Heartbeat monitors have no target and never send a heartbeat secret.
+	exec("INSERT INTO overline.monitors(workspace,id,name,kind,period,timeout,slow,threshold,published,created,due) VALUES($1,$2,'Task','heartbeat',120,8,500,2,false,0,123456)", owner, extra)
+	request("POST", path, first, "", withTarget(extra, local, ""), origin, 204, owner)
+	list(first, owner, 1)
 }
