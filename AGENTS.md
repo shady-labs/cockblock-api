@@ -1,5 +1,9 @@
 # down bad API
 
+## Sprint 4.9 setup
+
+Keep the reviewed endpoint on the expiring machine request. No browser polling side effects or new bearer scopes. Verify the issuer, workspace, exact server, first sample and desktop service signal before creating or reusing a private monitor. Keep link creation atomic. Never attach a different target’s history after an edit. Test both arrival orders, quota changes, stale and denied approvals, reused checks, compatibility and existing-host recovery through the TLS fixture. See the [setup contract](docs/reliability.md#connect--monitor).
+
 ## Sprint 4.8 onboarding
 
 Disambiguate an endpoint check, metrics on a named host, or both. Confirm remote execution on the intended host. Keep enrollment success tied to the exact approved server and an accepted sample. Preserve the [dashboard link contract](docs/reliability.md#monitor-and-server-links), workspace assertions, scoped admin audits and deletion rules. Never infer a link from a hostname, IP address or similar name. Keep associations out of bearer, MCP and public responses. Exercise isolation, replacement, cascade cleanup and prior API compatibility in the disposable database.

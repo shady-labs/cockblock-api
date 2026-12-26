@@ -1,5 +1,11 @@
 # down bad API
 
+## Sprint 4.9 · Connect & monitor
+
+Want machine metrics **and** uptime? Review the server, workspace and one public URL or TCP endpoint together in the browser. The API waits for that host’s first accepted report and desktop startup where required. It then creates a private check or reuses an active private match and links the two records. You can close the approval page after confirming. The server finishes the work. No assistant login or API key is required.
+
+New checks are due immediately, then run every two minutes in self-serve workspaces and every minute elsewhere. Existing checks keep their settings. Wait for a timestamped check result to verify uptime. If a conflict prevents linking, use the existing host in Infrastructure after you resolve it. [Setup contract and recovery](docs/reliability.md#connect--monitor).
+
 ## Reliable monitoring and setup
 
 - [Replacing a target](docs/cli.md#replacing-a-target) requires deliberate confirmation. Create a separate monitor to keep history.
@@ -20,7 +26,7 @@ MCP asks assistants to use native choices before submitting a proposal, with exp
 
 Decide what to watch before [starting setup](https://cockblock.vercel.app/#ai). Add a monitor to check a URL or TCP endpoint. For CPU, memory, disk or network metrics, run the agent **on the intended machine**. For a remote server such as an EC2 instance, confirm the exact host and use an authorized session there. Sign up if you are new. You can approve the remote request from a different device. Verify the hostname, OS and workspace and explicitly approve in your browser within five minutes. Windows and macOS use native services. Linux uses Docker. The agent keeps reporting when you close the browser. This does not connect an assistant. MCP requires its own authorization. A CLI login and an API key are optional for other workflows.
 
-Open Infrastructure in the workspace you approved and verify the first report from that server. For both kinds of monitoring, add the endpoint check separately and [link it to the server](docs/reliability.md#monitor-and-server-links). If a teammate changes the target while you are choosing a server, reload and review the new target before linking. Each side keeps its own health and alerts. Links are optional and private.
+Open Infrastructure in the workspace you approved and verify the first report from that server. For both kinds of monitoring use Connect & monitor. If the host already reports, add coverage there or [link an existing check](docs/reliability.md#monitor-and-server-links). If a teammate changes the target while you are choosing a server, reload and review the new target before linking. Each side keeps its own health and alerts. Links are optional and private.
 
 ### Agent updates
 
@@ -30,8 +36,8 @@ Once the host reports a managed updater, you can pause automatic updates, pin a 
 
 ### Machine authorization contract
 
-1. Start with `POST /v1/authorization/start` and send `client=machine`, `access=enroll`, the host `name` and `platform` (windows, darwin or linux). A desktop agent also sends its loopback `port` (integer 1024–65535) and `challenge`, the unpadded base64url SHA-256 digest of its 43-character ASCII proof. Generate the proof from 32 random bytes using unpadded base64url. The response confirms `desktop=true`. Keep the polling verifier private to the agent. Open `/connect#request=<uuid>` with only the opaque request ID.
-2. The signed-in browser reads `GET /app/api/developers/requests/{id}`. After explicit user approval, post the workspace and decision to that route with either the local proof or the eight-character code. Use the code on headless machines or when local browser access fails. Five incorrect attempts end the request. Keep proofs, codes, tickets, verifiers and tokens out of logs and chat.
+1. Start with `POST /v1/authorization/start` and send `client=machine`, `access=enroll`, the host `name` and `platform` (windows, darwin or linux). To propose one public check include `monitorTarget`. The response must echo the exact value. A desktop agent also sends its loopback `port` (integer 1024–65535) and `challenge`, the unpadded base64url SHA-256 digest of its 43-character ASCII proof. Generate the proof from 32 random bytes using unpadded base64url. The response confirms `desktop=true`. Keep the polling verifier private to the agent. Open `/connect#request=<uuid>` with only the opaque request ID.
+2. The signed-in browser reads `GET /app/api/developers/requests/{id}`. For combined coverage display and send the reviewed `monitorTarget` on approval. After explicit user approval, post the workspace and decision to that route with either the local proof or the eight-character code. Use the code on headless machines or when local browser access fails. Five incorrect attempts end the request. Keep proofs, codes, tickets, verifiers and tokens out of logs and chat.
 3. Poll `POST /v1/authorization/poll` with client, ID and verifier. Approval gives one install ticket for `/v1/agent/claim`. After claim, desktop agents send `progress=running` once the service is running. They can report `progress=failed` if installation fails after receiving the ticket. Wait for `state=reported` before confirming success.
 4. The approving user in the same workspace can read progress on the request for up to 15 minutes after ticket issuance. Stages include `approved`, `installing`, `claimed`, `running`, `reported` and `failed`. Desktop completion requires both the local running signal and a stored sample from that exact server. Older clients without a loopback challenge continue to complete on the first sample.
 
@@ -151,7 +157,7 @@ Alternatively, run **docker compose up --build** with a database reachable from 
 
 | Method and route | Behavior |
 | --- | --- |
-| `GET, POST /app/api/links` | List, link or unlink monitor and server IDs in the signed-in dashboard workspace |
+| `GET, POST /app/api/links` | List, link or unlink records, or create or reuse a check on a reporting host in the dashboard |
 | `GET /v1/radar` | Public read-only feed for the curated pilot monitors |
 | `GET, POST /v1/servers` | List private server histories or register a server with a name. Creation returns a reporting token once, or a single-use 15-minute code with `"install": true`. |
 | `GET /install.sh` | Download the Linux Docker installer with embedded agent build inputs |

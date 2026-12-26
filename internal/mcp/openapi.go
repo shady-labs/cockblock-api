@@ -9,7 +9,7 @@ import (
 // The developer API excludes browser, installer, worker and privileged routes.
 // Prefix a field with * for required, + for integer and ? for boolean.
 var operations = []struct{ method, path, scope, summary, query, body string }{
-	{"post", "/v1/authorization/start", "", "Start a five-minute CLI, MCP or machine request. Desktop machines include both port and challenge.", "", "*client *access name platform +port challenge"},
+	{"post", "/v1/authorization/start", "", "Start a five-minute CLI, MCP or machine request. Desktop machines include both port and challenge. Only machine enrollment may propose a public monitorTarget for separate review in the same approval.", "", "*client *access name platform +port challenge monitorTarget"},
 	{"post", "/v1/authorization/poll", "", "Exchange a grant once or track machine enrollment", "", "*client *id *verifier progress"},
 	{"get", "/health", "", "Check API and worker", "", ""},
 	{"get", "/v1/radar", "", "Read the public feed", "", ""},

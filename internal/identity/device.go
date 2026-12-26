@@ -24,15 +24,16 @@ import (
 var hostName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$`)
 
 type deviceInput struct {
-	Port      *int   `json:"port"`
-	Challenge string `json:"challenge"`
-	Progress  string `json:"progress"`
-	Name      string `json:"name"`
-	Platform  string `json:"platform"`
-	Client    string `json:"client"`
-	Access    string `json:"access"`
-	ID        string `json:"id"`
-	Verifier  string `json:"verifier"`
+	MonitorTarget string `json:"monitorTarget"`
+	Port          *int   `json:"port"`
+	Challenge     string `json:"challenge"`
+	Progress      string `json:"progress"`
+	Name          string `json:"name"`
+	Platform      string `json:"platform"`
+	Client        string `json:"client"`
+	Access        string `json:"access"`
+	ID            string `json:"id"`
+	Verifier      string `json:"verifier"`
 }
 
 func strictInput(r *http.Request, v any) error {
@@ -79,7 +80,10 @@ func Device(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 			scopes := deviceScopes(in.Client, in.Access)
 			if in.Client == "machine" && in.Access == "enroll" && hostName.MatchString(in.Name) && (in.Platform == "windows" || in.Platform == "linux" || in.Platform == "darwin") {
 				scopes = []string{"agent:enroll"}
-			} else if in.Name != "" || in.Platform != "" || in.Port != nil {
+				if in.MonitorTarget != "" && !features.ValidCoverageTarget(in.MonitorTarget) {
+					return fail(400, "Choose a public endpoint without credentials, query, fragment or secrets.")
+				}
+			} else if in.MonitorTarget != "" || in.Name != "" || in.Platform != "" || in.Port != nil {
 				return fail(400, "Invalid machine.")
 			}
 			if !validDesktop(in.Port, in.Challenge) || in.Progress != "" || scopes == nil || in.ID != "" || in.Verifier != "" {
@@ -104,15 +108,18 @@ func Device(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 			rand.Read(b[:])
 			code := fmt.Sprintf("%X", b)
 			expires := now + 300000
-			_, err := tx.Exec(ctx, `INSERT INTO overline.device_requests(id,client,scopes,verifier_hash,code_hash,expires,machine_name,platform,callback_port,desktop_challenge)
- VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),NULLIF($8,''),$9,NULLIF($10,''))`, id, in.Client, scopes, digest(verifier), digest(id+code), expires, in.Name, in.Platform, in.Port, in.Challenge)
+			_, err := tx.Exec(ctx, `INSERT INTO overline.device_requests(id,client,scopes,verifier_hash,code_hash,expires,machine_name,platform,callback_port,desktop_challenge,monitor_target)
+ VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),NULLIF($8,''),$9,NULLIF($10,''),NULLIF($11,''))`, id, in.Client, scopes, digest(verifier), digest(id+code), expires, in.Name, in.Platform, in.Port, in.Challenge, in.MonitorTarget)
 			out = object{"id": id, "verifier": verifier, "code": code, "expires": expires}
+			if in.MonitorTarget != "" {
+				out["monitorTarget"] = in.MonitorTarget
+			}
 			if in.Port != nil {
 				out["desktop"] = true
 			}
 			return err
 		}
-		if in.Port != nil || in.Challenge != "" || uuid.Validate(in.ID) != nil || !validToken.MatchString(in.Verifier) || in.Access != "" || in.Name != "" || in.Platform != "" {
+		if in.MonitorTarget != "" || in.Port != nil || in.Challenge != "" || uuid.Validate(in.ID) != nil || !validToken.MatchString(in.Verifier) || in.Access != "" || in.Name != "" || in.Platform != "" {
 			return missing
 		}
 		var state, progress string
@@ -211,12 +218,12 @@ func (h *handler) consent(w http.ResponseWriter, r *http.Request, id, slug, user
 		return missing
 	}
 	ctx := r.Context()
-	var client, hash, machine, platform, challenge string
+	var client, hash, machine, platform, challenge, proposed string
 	var port *int
 	var scopes []string
 	var expires int64
-	err := h.pool.QueryRow(ctx, `SELECT client,scopes,code_hash,expires,COALESCE(machine_name,''),COALESCE(platform,''),callback_port,COALESCE(desktop_challenge,'') FROM overline.device_requests
- WHERE id=$1 AND state='pending' AND attempts<5`, id).Scan(&client, &scopes, &hash, &expires, &machine, &platform, &port, &challenge)
+	err := h.pool.QueryRow(ctx, `SELECT client,scopes,code_hash,expires,COALESCE(machine_name,''),COALESCE(platform,''),callback_port,COALESCE(desktop_challenge,''),COALESCE(monitor_target,'') FROM overline.device_requests
+ WHERE id=$1 AND state='pending' AND attempts<5`, id).Scan(&client, &scopes, &hash, &expires, &machine, &platform, &port, &challenge, &proposed)
 	now := time.Now().UnixMilli()
 	gone := fail(410, "Request expired or already answered. Start login again.")
 	if errors.Is(err, pgx.ErrNoRows) && r.Method == "GET" {
@@ -236,6 +243,9 @@ func (h *handler) consent(w http.ResponseWriter, r *http.Request, id, slug, user
 	if r.Method == "GET" {
 		if client == "machine" {
 			view := object{"id": id, "client": client, "name": machine, "platform": platform, "scopes": scopes, "expires": expires, "workspace": slug, "environment": h.origin}
+			if proposed != "" {
+				view["monitorTarget"] = proposed
+			}
 			if port != nil {
 				view["port"] = *port
 			}
@@ -248,7 +258,7 @@ func (h *handler) consent(w http.ResponseWriter, r *http.Request, id, slug, user
 	if r.Method != "POST" {
 		return missing
 	}
-	var in struct{ Decision, Workspace, Code, Proof string }
+	var in struct{ Decision, Workspace, Code, Proof, MonitorTarget string }
 	if err = strictInput(r, &in); err != nil {
 		return err
 	}
@@ -269,12 +279,38 @@ func (h *handler) consent(w http.ResponseWriter, r *http.Request, id, slug, user
 		}
 		return fail(400, "Check your terminal code.")
 	}
-	tag, err := h.pool.Exec(ctx, `UPDATE overline.device_requests SET state=$2,workspace=$3,issuer=$4 WHERE id=$1 AND state='pending' AND attempts<5 AND expires>$5`, id, in.Decision, slug, user, time.Now().UnixMilli())
+	if in.MonitorTarget != "" && (client != "machine" || in.Decision != "approve") {
+		return fail(400, "Only machine approval can include a monitor.")
+	}
+	if in.Decision == "approve" && proposed != "" && in.MonitorTarget != proposed {
+		return fail(409, "Review the requested endpoint before approving.")
+	}
+	err = pgx.BeginFunc(ctx, h.pool, func(tx pgx.Tx) error {
+		var expected any
+		if in.MonitorTarget != "" {
+			match, err := features.ApproveCoverage(ctx, tx, slug, in.MonitorTarget)
+			if err != nil {
+				var problem *features.Error
+				if errors.As(err, &problem) {
+					return fail(problem.Status, problem.Message)
+				}
+				return err
+			}
+			expected = match
+		}
+		tag, err := tx.Exec(ctx, `UPDATE overline.device_requests SET state=$2,workspace=$3,issuer=$4,
+ monitor_target=NULLIF($6,''),coverage_expected=$7
+ WHERE id=$1 AND state='pending' AND attempts<5 AND expires>$5`, id, in.Decision, slug, user, time.Now().UnixMilli(), in.MonitorTarget, expected)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return gone
+		}
+		return nil
+	})
 	if err != nil {
 		return err
-	}
-	if tag.RowsAffected() != 1 {
-		return gone
 	}
 	apihttp.DashboardJSON(w, 200, object{"state": in.Decision})
 	return nil

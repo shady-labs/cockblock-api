@@ -29,6 +29,9 @@ func (q *request) links() (result, error) {
 	if q.err != nil {
 		return result{}, q.err
 	}
+	if _, ok := q.values["monitorTarget"]; ok {
+		return q.addCoverage()
+	}
 	monitor, _ := q.values["monitorId"].(string)
 	server, _ := q.values["serverId"].(string)
 	linked, ok := q.values["linked"].(bool)

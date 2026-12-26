@@ -145,6 +145,9 @@ func (s Server) route(w http.ResponseWriter, r *http.Request, slug string, dashb
 					return err
 				}
 				_, err = tx.Exec(ctx, "UPDATE overline.servers SET history=$2::jsonb, agent_build=$3::jsonb WHERE token_hash=$1", hash(key[1]), string(raw), string(buildJSON))
+				if err == nil && len(history) == 0 {
+					return features.CompleteCoverage(ctx, tx, workspace, server)
+				}
 				return err
 			})
 			if err != nil {
