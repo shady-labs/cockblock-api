@@ -29,14 +29,13 @@ Retain browser grant isolation and the read-only MCP default. Route all proposal
 
 ## Team updates
 
-- For roadmap questions, lead with the next relevant sprint and its goal. For sprint plans, progress reports and handoffs, summarize each relevant epic once across repositories. Use a short line with the epic link, current outcome or status, and next action. Surface blockers, decisions and failed or skipped checks even in a brief update.
-- Read the underlying issues, dependencies and PRs before reporting progress. Keep the full checklist in GitHub. Skip issue-by-issue lists, IDs and per-repository recaps by default. If live status is unavailable, say what you could verify.
-- Expand only the requested epic when someone asks for a breakdown. For a blocker, assignment or decision, link just the affected tasks and explain what needs attention. Answer a direct issue question directly. Give a full list when explicitly requested.
-- Keep issue references, acceptance evidence and rollout details in PRs and tracking records. Summarizing the work never changes its scope or verification requirements.
+When asked what's happening with down bad, what needs attention or what to build next, start with a **live, read-only** check.
 
-Example update for a hypothetical sprint
-
-> **Release safeguards** — Revocation tests passed across all four repos. An independent reviewer still needs to sign off before browser authorization can ship.
+1. Read both [Sprint epics](https://github.com/orgs/shady-labs/projects/1/views/1) and [All issues](https://github.com/orgs/shady-labs/projects/1/views/2) on private GitHub Project 1. Use the GitHub connector or authenticated CLI. For a CLI read, run `gh project item-list 1 --owner shady-labs --limit 500 --format json` and compare the item count with `totalCount`. Fetch any remaining pages before claiming full coverage. Check In Progress, blockers and open P1 work, including standalone issues under Later.
+2. Cross-check relevant issues, dependencies, comments and open PRs across downbad-interface, downbad-infra, downbad-agent and downbad-skills. Look for work missing from the board. Verify merges on master and, where applicable, deployment or release evidence before calling work live.
+3. Use the [dated handoff](HANDOFF.md#current-priorities-and-pending-decisions) and [roadmap](https://github.com/shady-labs/downbad-interface/blob/master/IDEAS.md) for context. Recheck [regional monitoring](https://github.com/shady-labs/downbad-infra/issues/125) while open. Priority alone does not schedule a sprint. Flag stale or conflicting records. If board access fails, say so, use accessible GitHub evidence and date any fallback. Never infer an empty backlog from a failed or partial read.
+4. Brief the teammate on what shipped, what needs attention and the next decision. Group by outcome, link each relevant epic once and call out standalone decisions, blockers and failed or skipped checks. For roadmap questions, lead with the next relevant sprint and its goal. Keep detailed issue lists for explicit requests. Answer narrow questions directly. A status request authorizes no changes.
+5. When work ships or a decision changes, refresh the dated handoff and relevant roadmap links in the next authorized docs update. Keep acceptance evidence in the issues and PRs. Brief summaries never reduce the verification required for delivery.
 
 ## Sprint delivery
 
@@ -87,6 +86,6 @@ For database changes and affected integration paths use disposable loopback TLS 
 1. Start a short-lived branch from the latest `origin/master`. Preserve local edits. Use a fork if needed. Open a PR into protected `master` for each affected repo. Never push directly to `master`.
 2. Keep the existing stack and component boundaries. Use **down bad** in product copy and docs. Preserve deployed URLs, passkey origins, cookies, configuration keys, agent identifiers and webhook headers. For a shared contract change, link the PRs, keep the old client working and deploy the compatible API first.
 3. Add regression coverage for behavior changes. Run the local checks below. Report what ran, what skipped and any failures. Vercel previews do not run the full suite. Keep live credentials and customer data out of tests, previews, commits and logs.
-4. Before each push, update [README.md](README.md), [HANDOFF.md](HANDOFF.md) and the Unreleased section of [CHANGELOG.md](CHANGELOG.md). Keep setup and the component map accurate. Record verification, rollout status and open work in the handoff. Track product ideas and shipped features in [web IDEAS.md](https://github.com/shady-labs/cockblock/blob/master/IDEAS.md).
+4. Before each push, update [README.md](README.md), [HANDOFF.md](HANDOFF.md) and the Unreleased section of [CHANGELOG.md](CHANGELOG.md). Keep setup and the component map accurate. Record verification, rollout status and open work in the handoff. Track product ideas and shipped features in [web IDEAS.md](https://github.com/shady-labs/downbad-interface/blob/master/IDEAS.md).
 5. Include test evidence and release considerations in the PR. Check the Vercel preview for the current head commit. Merge only when authorized and checks pass. Confirm GitHub removed the merged source branch. Leave unrelated branches alone.
 6. Merging into `master` triggers production on Vercel, including docs-only merges. After release, verify the deployed SHA, affected pilot routes and [health](https://overline-pilot.vercel.app/health). Follow [RELEASING.md](RELEASING.md) for deployment and rollback. A ready preview alone does not confirm production.

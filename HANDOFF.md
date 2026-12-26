@@ -1,5 +1,16 @@
 # down bad API handoff
 
+## Current priorities and pending decisions
+
+**Snapshot · 26 Dec 2026.** Follow [Team updates](AGENTS.md#team-updates) and refresh the [live board](https://github.com/orgs/shady-labs/projects/1/views/2) before briefing a teammate. At review, no cards were In Progress. Older rollout notes below describe their own release dates.
+
+- **Shipped** — Sprint 4.9 linked server and endpoint setup with [agent v1.5.0](https://github.com/shady-labs/downbad-agent/releases/tag/v1.5.0). Sprint 4.10 added verified email alerts, audited admin controls and branded messages ([web](https://github.com/shady-labs/downbad-interface/pull/91), [API](https://github.com/shady-labs/downbad-infra/pull/124), [setup guidance](https://github.com/shady-labs/downbad-skills/pull/30)). Provider acceptance was confirmed. Gmail rendering still needs recipient feedback.
+- **P1 decision** — [Explain slow HTTP 200 checks and choose an India probe](https://github.com/shady-labs/downbad-infra/issues/125) was Todo / Later. A US East check took 567 ms against a 500 ms limit. Explain the warning first. Decide whether to trial a hosted Mumbai probe or a team-only Delhi test with the host owner’s permission, who owns it, the budget ceiling and how regional failures affect alerts. No provider, spend or sprint is approved.
+- **Next numbered milestone** — Sprint 5 covers [asset inventory and findings](https://github.com/shady-labs/downbad-infra/issues/80) and the [security dashboard](https://github.com/shady-labs/downbad-interface/issues/54). The [roadmap](https://github.com/shady-labs/downbad-interface/blob/master/IDEAS.md#proposed-roadmap) keeps performance work conditional on measurements.
+- **In this repo** — Keep one scheduler. Define regional timing and missing-coverage semantics before enabling any new alert behavior. [Maintenance PR #17](https://github.com/shady-labs/downbad-infra/pull/17) showed conflicts and a failing check. Check whether newer dependency updates supersede it before proposing a refresh.
+
+**Briefing verification** — Go vet, the disposable TLS PostgreSQL race suite, separate worker cycle and preview build passed locally. Check the docs PR for hosted results. Verify the Vercel production SHA after merge.
+
 ## Branded email previews
 
 The sender uses one embedded HTML template for verification, test, outage, server issue and both recovery messages. The plain version ends with the same action link. Both the queue and copy use the original creation time and 30-minute lifetime. Keep .dockerignore in sync with the embedded template.
