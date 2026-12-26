@@ -124,3 +124,22 @@ func ScopedMonitorReads(pool *pgxpool.Pool, workspace string) func(context.Conte
 		})
 	}
 }
+
+// CoverageCandidates shares the normal visibility predicate, locks potential
+// matches until commit and returns at most the workspace's bounded inventory.
+func CoverageCandidates(ctx context.Context, tx pgx.Tx, workspace, kind string) ([]monitorapi.Monitor, error) {
+	rows, err := tx.Query(ctx, radarCatalog+" SELECT "+columns+monitorSource+" WHERE m.workspace=$5 AND m.kind=$6 ORDER BY m.id FOR SHARE OF m", append(catalogArgs(), workspace, kind)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var result []monitorapi.Monitor
+	for rows.Next() {
+		item, err := scanMonitor(rows, false)
+		if err != nil {
+			return nil, err
+		}
+		result = append(result, item)
+	}
+	return result, rows.Err()
+}

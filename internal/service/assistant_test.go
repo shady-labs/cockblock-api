@@ -116,6 +116,7 @@ func checkAssistant(t *testing.T, request assistantRequest, exec func(string, ..
 		exec("DELETE FROM overline.servers WHERE workspace=$1 AND name=$2", owner, "test-"+platform)
 	}
 	checkDesktop(t, request, exec, owner, other, first, second)
+	checkCombined(t, request, exec, owner, other, first, second)
 	expired := startLogin("cli", "read")
 	exec("UPDATE overline.device_requests SET expires=0 WHERE id=$1", expired.ID)
 	decide(expired, owner, "approve", expired.Code, 410)

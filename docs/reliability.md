@@ -2,6 +2,20 @@
 
 ## Monitor and server links
 
+### Connect & monitor
+
+1. The machine can include `monitorTarget` in `POST /v1/authorization/start`. The response echoes it exactly. Only machine enrollment may propose this field. An older agent can omit it and the user can choose an endpoint in the browser. Host-only enrollment remains unchanged. Keep endpoints out of request URLs, telemetry, agent logs and chat transcripts.
+2. The signed-in browser shows the exact endpoint, host and workspace. For `decision: approve`, send `monitorTarget` along with the usual code or proof and workspace. An installer proposal must match exactly. Deny without the endpoint. A proposal alone can never create a check. The browser can close after approval.
+3. The API snapshots a matching private monitor and confirms workspace capacity. Only a single active private match qualifies. Public, paused or ambiguous matches require review. The agent receives only the usual one-use install ticket. Its polling scope and permissions stay unchanged.
+4. When the approved server has reported and the desktop service has confirmed startup, the API checks the unexpired plan, issuer membership, host and endpoint under transaction locks. It creates a private check due now or reuses a compatible check. It atomically links the server. Existing schedules, notification settings and public pages are unchanged. Existing workspace-wide alert rules may cover new monitors.
+5. The request issuer can read progress in the same workspace. `coverage.state` is `waiting`, `linked` or `failed`. Linked coverage includes `monitorId`, `created`, `status` and, when observed, `checkedAt`. Use the actual timestamp for reused checks. The latest check may predate enrollment. Never present a pending or stale reading as current uptime. A failed link includes a safe `error` and leaves the accepted telemetry intact.
+
+Use one canonical public HTTP(S) URL or TCP host and port up to 300 ASCII characters. Use lowercase DNS names or canonical public IP addresses. Bare origins may omit the final slash. Simple paths can include letters, digits, dots, underscores, slashes, tildes and hyphens. Avoid secrets, query strings, fragments, credentials, escapes and private addresses. Normal worker DNS and egress checks still run before any probe.
+
+For an existing reporting server, or after resolving a quota or selection error, use the same dashboard origin and workspace header with `POST /app/api/links` and `{"serverId":"…","expectedName":"api-prod","monitorTarget":"https://example.org/health"}`. A successful 200 response contains `state`, `monitorId` and `created`. Repeating the operation reuses the same active private monitor. Review conflicts before trying again. Never reinstall to recover a missing link.
+
+### Manual links
+
 Monitor checks measure endpoint reachability. Infrastructure reports come from an agent on the selected host. Enrollment creates a server and the request identifies it by `serverId`. Confirm the expected host, workspace and first accepted report before declaring success. Neither a monitor nor a browser approval alone proves that a server is reporting.
 
 - `GET /app/api/links` returns `{"items":[{"monitorId":"…","serverId":"…"}]}` in the signed-in workspace. The empty result is `{"items":[]}`.

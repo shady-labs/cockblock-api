@@ -1,5 +1,13 @@
 # down bad API handoff
 
+## Sprint 4.9 · One browser approval
+
+Ship API migration 018 before the interface, agent and skills instructions. It adds optional fields to expiring device requests. The old API still handles ordinary enrollment on the new schema. A proposal without a recorded browser decision authorizes no monitor. Restore the previous clients first if necessary, leave 018 intact, and correct SQL using a forward migration.
+
+`internal/identity` binds the optional public target to the machine request. `internal/agents` handles the first report. `internal/features/coverage.go` coordinates it with the desktop running signal and the existing-server dashboard path. Both use the same private-match, quota and link checks. The agent never receives workspace write credentials. Monitor creation is due immediately. A missing result is pending until the worker reports. See [recovery instructions](docs/reliability.md#connect--monitor).
+
+Local verification covers Go vet, module integrity, preview compilation, six CLI builds, installer fixtures, disposable PostgreSQL 17 with TLS, race tests and worker execution plus API 5b4d8a7 before and after migration. The combined fixture covers headless and desktop startup, legacy enrollment, repeated requests, suspended access, stale target, denial, expiration and quota conflicts. Installer pins are unchanged in this PR. Require green hosted checks and a matching preview before merge. After deployment confirm migration 018, preflight, signed-out access denial, API and worker health and fresh observations past 90 seconds.
+
 ## Sprint 4.8 · Connect monitors and servers
 
 The API adds [explicit dashboard links](docs/reliability.md#monitor-and-server-links). Migration 017 starts empty, with workspace-qualified foreign keys and no backfill. Agent enrollment still creates only a server. A monitor alone cannot confirm installation. Check the approved workspace and the exact request’s server ID for a stored report before offering a link.

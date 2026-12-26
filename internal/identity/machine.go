@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/shady-labs/cockblock-api/internal/features"
 )
 
 func validDesktop(port *int, challenge string) bool {
@@ -80,6 +81,11 @@ func pollMachine(ctx context.Context, tx pgx.Tx, in deviceInput, slug, server st
 			return nil, err
 		}
 		m.progress = in.Progress
+		if m.stage() == "reported" {
+			if err := features.CompleteCoverage(ctx, tx, slug, server); err != nil {
+				return nil, err
+			}
+		}
 	}
 	switch m.stage() {
 	case "reported", "failed":
@@ -103,13 +109,21 @@ func (h *handler) machineProgress(ctx context.Context, id, slug, user string, no
 	var server *string
 	var expires int64
 	var scopes []string
-	var removed bool
+	var removed, created bool
+	var target, monitor, failure, status, kind, current string
+	var checked *int64
 	var m machineStatus
 	err := h.pool.QueryRow(ctx, `SELECT d.machine_name,d.platform,d.scopes,d.expires,d.server_id,s.id IS NULL,
  d.callback_port IS NOT NULL, COALESCE(s.token_hash<>d.ticket_hash,false), COALESCE(jsonb_array_length(s.history)>0,false),
- COALESCE(d.machine_progress,'') FROM overline.device_requests d
+ COALESCE(d.machine_progress,''),
+ CASE WHEN d.coverage_expected IS NULL THEN '' ELSE d.monitor_target END,
+ COALESCE(d.coverage_monitor,''),COALESCE(d.coverage_created,false),COALESCE(d.coverage_failure,''),
+ COALESCE(m.state,''),m.checked,COALESCE(m.kind,''),COALESCE(m.target,'')
+ FROM overline.device_requests d
  LEFT JOIN overline.servers s ON s.id=d.server_id AND s.workspace=d.workspace
- WHERE d.id=$1 AND d.workspace=$2 AND d.issuer=$3 AND d.expires>$4 AND d.client='machine' AND d.state='approve'`, id, slug, user, now).Scan(&name, &platform, &scopes, &expires, &server, &removed, &m.desktop, &m.claimed, &m.reported, &m.progress)
+ LEFT JOIN overline.monitor_servers l ON l.workspace=d.workspace AND l.server=d.server_id AND l.monitor=d.coverage_monitor
+ LEFT JOIN overline.monitors m ON m.workspace=l.workspace AND m.id=l.monitor AND NOT m.paused AND NOT m.published
+ WHERE d.id=$1 AND d.workspace=$2 AND d.issuer=$3 AND d.expires>$4 AND d.client='machine' AND d.state='approve'`, id, slug, user, now).Scan(&name, &platform, &scopes, &expires, &server, &removed, &m.desktop, &m.claimed, &m.reported, &m.progress, &target, &monitor, &created, &failure, &status, &checked, &kind, &current)
 	if errors.Is(err, pgx.ErrNoRows) || err == nil && server != nil && removed {
 		return nil, fail(410, "Request expired or unavailable.")
 	}
@@ -117,6 +131,22 @@ func (h *handler) machineProgress(ctx context.Context, id, slug, user string, no
 		return nil, err
 	}
 	out := object{"id": id, "name": name, "platform": platform, "scopes": scopes, "expires": expires, "workspace": slug, "environment": h.origin, "client": "machine", "stage": m.stage()}
+	if target != "" {
+		out["monitorTarget"] = target
+		coverage := object{"state": "waiting"}
+		switch {
+		case failure != "":
+			coverage = object{"state": "failed", "error": failure}
+		case monitor != "" && (status == "" || !features.SameCoverageTarget(target, kind, current)):
+			coverage = object{"state": "failed", "error": "Link unavailable. Review the current monitor and server."}
+		case monitor != "":
+			coverage = object{"state": "linked", "monitorId": monitor, "created": created, "status": status}
+			if checked != nil {
+				coverage["checkedAt"] = *checked
+			}
+		}
+		out["coverage"] = coverage
+	}
 	if server != nil {
 		out["serverId"] = *server
 	} else if m.progress != "failed" {
