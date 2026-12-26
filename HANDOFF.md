@@ -1,5 +1,46 @@
 # down bad API handoff
 
+## Radar synthetic baseline · 26 Dec 2026
+
+Test-only baseline and local experiment evidence, prepared for a draft PR after focused QA/Optimisation review. Backend owns the baseline, related documentation and subsequent PR checks/review fixes. No deployment, schema or runtime change is part of this work. The API handler and existing tests were restored byte-for-byte after rejecting a serialized-cache candidate. Keep #69 and #73 open and their native dependency unchanged; this does not cover the other API routes, SQL/pool profiling, worker lag, instrumentation overhead or sustainable throughput in #69.
+
+Environment: source `ac3781ee8c0fdf5685994a6f481d6d75b69c3577`, Apple M2, darwin/arm64, macOS 27.2.1 (26B131), Go 1.27.5, GOMAXPROCS=2. The exact official `go1.27.5.darwin-arm64.tar.gz` archive was verified against SHA256 `fc3e42ad253316ca380b8c79650e5949a2070035240bcba14020400eef19d2b0` before user-local installation. No global PATH/profile or manifest changes. Power/background workload was not controlled, so variability and outliers remain relevant.
+
+The deterministic full fixture has ten synthetic monitors, 24 live samples each, no incidents and full 24/28/30/90 bucket windows. Fixed serverTime is 1800000000000. Response length including newline is 143,129 bytes; SHA256 of the response **without** newline is `4069a3559bf5787aed3bcaeab8150f03e0f70d071f34482df964f9a4f7febaf0`. Empty response length is 40 bytes including newline, hash without newline `521f245df51e6162d039109fda9626a88f281605bc15f8eb8272083b03db871d`. This independently generated workload is not the historical 148,489-byte #68 fixture and does not satisfy exact reproduction of that fixture. Nil, empty, escaped Unicode/HTML, partial/null and malformed RawMessage responses are checked against the runtime handler by `TestRadarSyntheticBaselineParity`.
+
+Reproduction from the repository root, using an explicitly selected Go 1.27.5 bin directory on PATH and GOTOOLCHAIN=local:
+
+```sh
+GOMAXPROCS=2 RADAR_HTTP_SAMPLE=1 go test -mod=readonly ./internal/service -run '^TestRadarHTTPBaseline$' -count=1 -v
+GOMAXPROCS=2 go test -mod=readonly ./internal/service -run '^$' -bench '^BenchmarkRadar(Encoder|Mixed)$' -benchmem -benchtime=1s -count=3
+```
+
+These commands reproduce only the retained baseline. The rejected candidate, paired comparison and heap sampler are not included in this repository and cannot be reproduced from this checkout; their results below document the local experiment only.
+
+Fixture construction is outside timing. The encoder reuses a bytes.Buffer and envelope; its allocations do not represent a whole HTTP response. HTTP is serial loopback TCP with reused client connections and complete body draining, 100 warmup requests followed by 3,000 measured requests per case/run and three runs. The test-only frozen reference injects only the clock into the original handler, with a parity check against the actual handler; it must be reviewed after runtime edits. Advancing that clock by 8,001 ms forces one refresh per request on the same warm handler. The injected read returns synthetic items immediately: no SQL, pool, network probe, cold start or database timing is included.
+
+Final experimental HTTP samples were paired baseline/candidate, reversing order in run 2. All numbers below are p95 milliseconds, each computed from 3,000 individual request durations; these are the three individual run samples, not p99 estimates or confidence intervals.
+
+| Path | Baseline runs 1 / 2 / 3 | Rejected candidate runs 1 / 2 / 3 |
+| --- | --- | --- |
+| Full warm | 0.471583 / 0.378834 / 0.449500 | 0.127750 / 0.117666 / 0.119292 |
+| Empty warm | 0.063500 / 0.072458 / 0.066542 | 0.062584 / 0.061833 / 0.070542 |
+| Full refresh | 0.408083 / 0.436041 / 0.430500 | 0.540125 / 0.522959 / 0.526083 |
+
+Warm savings exceed the >=10% and >=0.10 ms experiment gates in every pair. Refresh deltas are +0.132042 / +0.086918 / +0.095583 ms: the first run exceeds the max(5%, 0.10 ms) guardrail. The median delta narrowly fits, but that is insufficient confidence to retain a candidate with this guardrail. Empty warm fits the guardrail. Runtime optimization was discarded rather than selecting favorable samples.
+
+Encoder samples (ns/op, 1 second per sample, three repeats): full baseline 201878 / 201850 / 200125; cached assembly 2367 / 2783 / 2341. Empty baseline 610.1 / 578.0 / 719.3; cached assembly 24.83 / 26.49 / 25.03. Baseline encoder is 136 B/op and 9 allocs/op, versus 0 and 0 with pre-encoded items and a reused output buffer. Precomputation is deliberately excluded here and included in refresh measurements. This passes only the encoder gate (>=25% lower B/op, no allocation-count increase), not the complete acceptance criteria.
+
+Handler elapsed CPU-work proxy (discard writer, ns/op; this is not a process CPU profile): full refresh baseline 200832 / 204196 / 201266, candidate 220251 / 217242 / 218420. At the hypothetical 99:1 hit/refresh mix, baseline 208059 / 204812 / 203427, candidate 5362 / 5426 / 5339. Baseline is 584 B/op and 18 allocs/op for both; candidate refresh is 147598–148105 B/op and 8 allocs/op, mixed is 1650–1667 B/op and 5 allocs/op. Mixed work improves, but allocation volume increases despite fewer objects. The synthetic ratio is a sensitivity case, not observed customer traffic; ns/op does not prove the process CPU gate.
+
+A separate 100-refresh heap sample kept handlers live across GC. Baseline heap before/warm/after-GC: 826816 / 1045400 / 1044384 bytes, sampled peak 1105152. Candidate: 873496 / 1340200 / 1339184, sampled peak 4144776. These are process heap observations, not RSS or exact per-instance memory. Candidate source bounded idle response buffering to one buffer plus current encoded items and in-flight responses; serial GC observations did not grow across generations. Concurrency/peak-memory acceptance is incomplete and cannot be inferred from this sample.
+
+The discarded prototype preserved the original encoder-error fallback instead of introducing a 503. Before the final buffer implementation, focused candidate tests passed fixed-time body/header/newline/null/escaping parity, malformed RawMessage committed-status behavior, writer failure, strict expiry equality, completion-based expiry, cancellation, one concurrent refresh, error caching, removal and independent handler instances. Its later in-flight test and final candidate race checks were not executed before rejection; do not treat them as passed. Current runtime still serializes reads under its mutex, caches success for eight seconds and read errors for three seconds after completion, and allows old in-flight snapshots to finish. Invalid encoding still uses the existing writer's ignored error semantics. Publication SQL and predicates were never changed.
+
+An initial encoder and HTTP trial accidentally overlapped; those timing results were excluded. Serial actual-handler baselines were then run, followed by the controlled-clock matched comparisons above. An earlier fresh-handler-per-request refresh surrogate incurred cold setup costs and was superseded for warm-refresh decisions. These discarded trials are not production or acceptance evidence. No production requests or database fixtures were used.
+
+Final checks passed: `go vet -mod=readonly ./...`; `GOMAXPROCS=2 go test -mod=readonly -race -count=1 -p 1 ./...` (including root architecture checks, with disposable DB settings explicitly empty); focused runtime cache/privacy and synthetic-reference parity tests; and the preview build with a temporary output directory, using `VERCEL_ENV=preview` and `go run -mod=readonly -buildvcs=false ./cmd/build` (`Migration checks complete: validation only`). The HTTP sampler is opt-in and skipped in ordinary suites. A focused verbose run confirmed `TestRadarVisibility` skips without the disposable TLS database; database-backed integration and the separate empty-database worker cycle were not exercised. `git diff --check` passed, and runtime handler/existing tests compare identical to the initial revision. There is no public release, and no runtime behavior to roll back. Remove the baseline benchmark file and this documentation to discard the remaining local work. Any future cache attempt should first address refresh allocation/latency, agree how to assess variance, then rerun equivalent HTTP/compatibility/freshness/failure/race checks with the full gates; encoder savings alone do not justify shipping.
+
 ## Current priorities and pending decisions
 
 **Documentation reminder · 26 Dec 2026.** The [PR workflow](.github/workflows/docs.yml) reads changed filenames and addition counts without checking out code. Opening, reopening and new commits trigger it. Editing the handoff in the PR description does not rerun it. Check the latest summary after pushing. An incomplete file list calls for manual review. Verify meaningful edits, per-push freshness and any shared roadmap change during review. See the workflow PR for fixture tests and rollout evidence. No branch rules change.
